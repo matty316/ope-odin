@@ -3,12 +3,15 @@ package backends
 import "vendor:glfw"
 import vk "vendor:vulkan"
 
+import "core:fmt"
+import "core:os"
+
 import utils "../utils"
 
 MAX_FRAMES_IN_FLIGHT :: 2
 
 VulkanContext :: struct {
-	instance:            ^vk.Instance,
+	instance:            vk.Instance,
 	window:              glfw.WindowHandle,
 	framebuffer_resized: bool,
 	queue_indices:       [QueueFamily]int,
@@ -20,6 +23,10 @@ QueueFamily :: enum {
 }
 
 vulkan_context: VulkanContext
+
+DEVICE_EXTENSIONS: []cstring = {"VK_KHR_swapchain"}
+
+VALIDATION_LAYERS: []cstring = {"VK_LAYER_KHRONOS_validation"}
 
 init_vulkan :: proc() -> bool {
 	vulkan_init_window()
@@ -34,14 +41,9 @@ init_vulkan :: proc() -> bool {
 	}
 	//odinfmt: enable
 
-	context.user_ptr = &vulkan_context.instance
-	get_proc_address :: proc(p: rawptr, name: cstring) {
-		(cast(^rawptr)p)^ = glfw.GetInstanceProcAddress((^vk.Instance)(context.user_ptr)^, name)
-	}
+	vk.load_proc_addresses_global(rawptr(glfw.GetInstanceProcAddress))
 
-	vk.load_proc_addresses(get_proc_address)
 	create_instance()
-	vk.load_proc_addresses(get_proc_address)
 
 	return true
 }
@@ -60,11 +62,34 @@ create_instance :: proc() {
 	create_info.pApplicationInfo = &app_info
 
 	glfw_extensions := glfw.GetRequiredInstanceExtensions()
-	create_info.ppEnabledExtensionNames = raw_data(glfw_extensions)
-	create_info.enabledExtensionCount = u32(len(glfw_extensions))
+	extensions := make([dynamic]cstring, context.temp_allocator)
+	append(&extensions, ..glfw_extensions)
+
+	when ODIN_OS == .Darwin {
+		append(&extensions, vk.KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME)
+		create_info.flags |= {.ENUMERATE_PORTABILITY_KHR}
+	}
+
+	create_info.ppEnabledExtensionNames = raw_data(extensions)
+	create_info.enabledExtensionCount = u32(len(extensions))
 
 	when ODIN_DEBUG {
+		layer_count: u32
+		vk.EnumerateInstanceLayerProperties(&layer_count, nil)
+		layers := make([]vk.LayerProperties, layer_count)
+		vk.EnumerateInstanceLayerProperties(&layer_count, raw_data(layers))
 
+		outer: for name in VALIDATION_LAYERS {
+			for &layer in &layers {
+				if name == cstring(&layer.layerName[0]) do continue outer
+			}
+			fmt.printfln("validation layer %s, not available", name)
+			os.exit(1)
+		}
+
+		create_info.ppEnabledLayerNames = &VALIDATION_LAYERS[0]
+		create_info.enabledLayerCount = u32(len(VALIDATION_LAYERS))
+		fmt.println("validation layers loaded")
 	} else {
 		create_info.enabledLayerCount = 0
 	}
