@@ -2,6 +2,7 @@ package ope
 
 import backends "../backends"
 import "core:fmt"
+import "core:os"
 import "vendor:glfw"
 
 Backend :: enum {
@@ -25,12 +26,13 @@ init :: proc(backend: Backend = .OpenGL) {
 	case .OpenGL:
 		ok = backends.init_opengl()
 	case .Vulkan:
-		fmt.printfln("ope, vulkan not implemented yet")
+		ok = backends.init_vulkan()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			ok = backends.init_metal()
 		} else {
 			fmt.println("ope, metal is only available on apple platforms")
+			os.exit(1)
 		}
 	}
 	assert(ok)
@@ -41,7 +43,7 @@ window_should_close :: proc() -> bool {
 	case .OpenGL:
 		return backends.opengl_window_should_close()
 	case .Vulkan:
-		break
+		return backends.vulkan_window_should_close()
 	case .Metal:
 		return backends.metal_window_should_close()
 	}
@@ -53,7 +55,7 @@ begin_drawing :: proc() {
 	case .OpenGL:
 		backends.opengl_begin_drawing()
 	case .Vulkan:
-		break
+		backends.vulkan_begin_drawing()
 	case .Metal:
 		backends.metal_begin_drawing()
 	}
@@ -64,7 +66,7 @@ draw :: proc() {
 	case .OpenGL:
 		backends.opengl_draw()
 	case .Vulkan:
-		break
+		backends.vulkan_draw()
 	case .Metal:
 		backends.metal_draw()
 	}
@@ -75,12 +77,12 @@ end_drawing :: proc() {
 	case .OpenGL:
 		backends.opengl_end_drawing()
 	case .Vulkan:
-		break
+		backends.vulkan_end_drawing()
 	case .Metal:
 		backends.metal_end_drawing()
 	}
 }
 
 cleanup :: proc() {
-
+	//todo
 }

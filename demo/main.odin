@@ -3,7 +3,7 @@ package demo
 import "../ope"
 
 main :: proc() {
-	ope.init(.Metal)
+	ope.init(.Vulkan)
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
