@@ -6,12 +6,17 @@ import "core:os"
 import gl "vendor:OpenGL"
 import "vendor:glfw"
 
-SCREEN_WIDTH :: 800
-SCREEN_HEIGHT :: 600
+import utils "../utils"
+
+OpenGLContext :: struct {
+	window:              glfw.WindowHandle,
+	shader_program, vao: u32,
+}
+
+gl_context: OpenGLContext
 
 init_opengl :: proc() -> bool {
 	glfw.Init()
-	defer glfw.Terminate()
 
 	glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 3)
 	glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 3)
@@ -21,18 +26,24 @@ init_opengl :: proc() -> bool {
 		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, true)
 	}
 
-	window := glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeGL", nil, nil)
-	assert(window != nil)
+	gl_context.window = glfw.CreateWindow(
+		utils.SCREEN_WIDTH,
+		utils.SCREEN_HEIGHT,
+		"OpeGL",
+		nil,
+		nil,
+	)
+	assert(gl_context.window != nil)
 
-	glfw.MakeContextCurrent(window)
-	glfw.SetFramebufferSizeCallback(window, framebuffer_callback)
+	glfw.MakeContextCurrent(gl_context.window)
+	glfw.SetFramebufferSizeCallback(gl_context.window, framebuffer_callback)
 
 	gl.load_up_to(3, 3, glfw.gl_set_proc_address)
 
 	vertex_shader := string(#load("../shaders/shader.vert.glsl"))
 	fragment_shader := string(#load("../shaders/shader.frag.glsl"))
-	shader_program, program_ok := gl.load_shaders_source(vertex_shader, fragment_shader)
-	defer gl.DeleteProgram(shader_program)
+	program_ok: bool
+	gl_context.shader_program, program_ok = gl.load_shaders_source(vertex_shader, fragment_shader)
 	assert(program_ok)
 	
 	//odinfmt: disable
@@ -43,16 +54,12 @@ init_opengl :: proc() -> bool {
 	}
 	//odinfmt: enable
 
-	vbo, vao: u32
-	defer {
-		gl.DeleteVertexArrays(1, &vao)
-		gl.DeleteBuffers(1, &vbo)
-	}
+	vbo: u32
 
-	gl.GenVertexArrays(1, &vao)
+	gl.GenVertexArrays(1, &gl_context.vao)
 	gl.GenBuffers(1, &vbo)
 
-	gl.BindVertexArray(vao)
+	gl.BindVertexArray(gl_context.vao)
 
 	gl.BindBuffer(gl.ARRAY_BUFFER, vbo)
 	gl.BufferData(
@@ -69,24 +76,10 @@ init_opengl :: proc() -> bool {
 
 	gl.BindVertexArray(0)
 
-	for !glfw.WindowShouldClose(window) {
-		process_inputs(window)
-
-		gl.ClearColor(0.2, 0.3, 0.3, 1.0)
-		gl.Clear(gl.COLOR_BUFFER_BIT)
-
-		gl.UseProgram(shader_program)
-		gl.BindVertexArray(vao)
-		gl.DrawArrays(gl.TRIANGLES, 0, 3)
-
-		glfw.SwapBuffers(window)
-		glfw.PollEvents()
-	}
-
 	return true
 }
 
-process_inputs :: proc(window: glfw.WindowHandle) {
+opengl_process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_ESCAPE) == glfw.PRESS {
 		glfw.SetWindowShouldClose(window, true)
 	}
@@ -94,4 +87,27 @@ process_inputs :: proc(window: glfw.WindowHandle) {
 
 framebuffer_callback :: proc "c" (window: glfw.WindowHandle, w, h: i32) {
 	gl.Viewport(0, 0, w, h)
+}
+
+opengl_window_should_close :: proc() -> bool {
+	return bool(glfw.WindowShouldClose(gl_context.window))
+}
+
+opengl_begin_drawing :: proc() {
+	opengl_process_inputs(gl_context.window)
+
+	gl.ClearColor(0.2, 0.3, 0.3, 1.0)
+	gl.Clear(gl.COLOR_BUFFER_BIT)
+
+	gl.UseProgram(gl_context.shader_program)
+}
+
+opengl_draw :: proc() {
+	gl.BindVertexArray(gl_context.vao)
+	gl.DrawArrays(gl.TRIANGLES, 0, 3)
+}
+
+opengl_end_drawing :: proc() {
+	glfw.SwapBuffers(gl_context.window)
+	glfw.PollEvents()
 }
