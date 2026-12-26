@@ -17,16 +17,16 @@ OpeContext :: struct {
 
 ope_context: OpeContext
 
-init :: proc(b: Backend = nil) {
+init :: proc(b: Maybe(Backend) = nil) {
 	backend: Backend
-	if backend == nil {
+	if chosen, ok := b.?; ok {
+		backend = chosen
+	} else {
 		when ODIN_OS == .Darwin {
 			backend = .Metal
 		} else {
 			backend = .OpenGL
 		}
-	} else {
-		backend = b
 	}
 	ope_context = {
 		backend = backend,
