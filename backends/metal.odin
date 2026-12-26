@@ -1,3 +1,4 @@
+#+build darwin
 package backends
 
 import ns "core:sys/darwin/Foundation"
