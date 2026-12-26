@@ -1,6 +1,7 @@
 #+build darwin
 package backends
 
+import "core:math/linalg"
 import mtl "vendor:darwin/Metal"
 
 import "../utils"
@@ -38,12 +39,34 @@ metal_init_quad :: proc() -> MetalQuad {
 	return quad
 }
 
-metal_draw_triangle :: proc(triangle: ^MetalTriangle) {
+metal_draw_triangle :: proc(
+	triangle: ^MetalTriangle,
+	position: linalg.Vector3f32,
+	rotation: linalg.Vector3f32,
+	angle: f32,
+	scale: linalg.Vector3f32,
+) {
+	model_mat := utils.get_model(position, rotation, angle, scale)
+
 	mtl_context.render_command_encoder->setVertexBuffer(triangle.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawPrimitives(.Triangle, 0, 3)
 }
 
-metal_draw_quad :: proc(quad: ^MetalQuad) {
+metal_draw_quad :: proc(
+	quad: ^MetalQuad,
+	position: linalg.Vector3f32,
+	rotation: linalg.Vector3f32,
+	angle: f32,
+	scale: linalg.Vector3f32,
+) {
+	model_mat := utils.get_model(position, rotation, angle, scale)
+	mtl_context.uniforms.model = model_mat
+
+	mtl_context.render_command_encoder->setVertexBytes(
+		&mtl_context.uniforms,
+		size_of(MetalUniforms),
+		1,
+	)
 	mtl_context.render_command_encoder->setVertexBuffer(quad.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(
 		.Triangle,

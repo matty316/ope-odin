@@ -88,10 +88,10 @@ draw_shape :: proc(
 			switch s in shape {
 			case Triangle:
 				triangle: backends.MetalTriangle = s.(backends.MetalTriangle)
-				backends.metal_draw_triangle(&triangle)
+				backends.metal_draw_triangle(&triangle, position, rotation, angle, scale)
 			case Quad:
 				quad: backends.MetalQuad = s.(backends.MetalQuad)
-				backends.metal_draw_quad(&quad)
+				backends.metal_draw_quad(&quad, position, rotation, angle, scale)
 			case Cube:
 				break
 			}

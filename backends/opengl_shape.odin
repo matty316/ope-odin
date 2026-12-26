@@ -113,7 +113,8 @@ opengl_draw_triangle :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 ) {
-	set_model(position, rotation, angle, scale)
+	model_mat := utils.get_model(position, rotation, angle, scale)
+	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	gl.BindVertexArray(triangle.vao)
 	gl.DrawArrays(gl.TRIANGLES, 0, 3)
@@ -126,22 +127,9 @@ opengl_draw_quad :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 ) {
-	set_model(position, rotation, angle, scale)
+	model_mat := utils.get_model(position, rotation, angle, scale)
+	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	gl.BindVertexArray(quad.vao)
 	gl.DrawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, nil)
-}
-
-set_model :: proc(
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
-	angle: f32,
-	scale: linalg.Vector3f32,
-) {
-	model_mat := linalg.MATRIX4F32_IDENTITY
-	model_mat *= linalg.matrix4_translate_f32(position)
-	model_mat *= linalg.matrix4_rotate_f32(angle, rotation)
-	model_mat *= linalg.matrix4_scale_f32(scale)
-
-	set_mat4(gl_context.shader_program, "model", &model_mat)
 }
