@@ -55,7 +55,9 @@ create_quad :: proc() -> Shape {
 	case .Vulkan:
 		break
 	case .Metal:
-		quad = backends.metal_init_quad()
+		when ODIN_OS == .Darwin {
+			quad = backends.metal_init_quad()
+		}
 	}
 	return quad
 }
