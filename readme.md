@@ -12,7 +12,7 @@ package demo
 import "ope"
 
 main :: proc() {
-	ope.init(.Vulkan)
+	ope.init(.Vulkan) // or .OpenGL or .Metal
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
