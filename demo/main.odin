@@ -3,7 +3,7 @@ package demo
 import "../ope"
 
 main :: proc() {
-	ope.init(.OpenGL)
+	ope.init()
 
 	quad := ope.create_quad()
 

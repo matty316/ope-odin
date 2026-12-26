@@ -17,7 +17,17 @@ OpeContext :: struct {
 
 ope_context: OpeContext
 
-init :: proc(backend: Backend = .OpenGL) {
+init :: proc(b: Backend = nil) {
+	backend: Backend
+	if backend == nil {
+		when ODIN_OS == .Darwin {
+			backend = .Metal
+		} else {
+			backend = .OpenGL
+		}
+	} else {
+		backend = b
+	}
 	ope_context = {
 		backend = backend,
 	}
