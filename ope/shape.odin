@@ -19,9 +19,15 @@ when ODIN_OS == .Darwin {
 		backends.OpenGLTriangle,
 	}
 }
-
-Quad :: union {
-	backends.OpenGLQuad,
+when ODIN_OS == .Darwin {
+	Quad :: union {
+		backends.OpenGLQuad,
+		backends.MetalQuad,
+	}
+} else {
+	Quad :: union {
+		backends.OpenGLQuad,
+	}
 }
 
 Cube :: union {}
@@ -49,7 +55,7 @@ create_quad :: proc() -> Shape {
 	case .Vulkan:
 		break
 	case .Metal:
-		break
+		quad = backends.metal_init_quad()
 	}
 	return quad
 }
@@ -77,8 +83,16 @@ draw_shape :: proc(
 		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			metal_triangle: backends.MetalTriangle = shape.(Triangle).(backends.MetalTriangle)
-			backends.metal_draw_triangle(&metal_triangle)
+			switch s in shape {
+			case Triangle:
+				triangle: backends.MetalTriangle = s.(backends.MetalTriangle)
+				backends.metal_draw_triangle(&triangle)
+			case Quad:
+				quad: backends.MetalQuad = s.(backends.MetalQuad)
+				backends.metal_draw_quad(&quad)
+			case Cube:
+				break
+			}
 		}
 	}
 }
