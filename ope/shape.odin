@@ -1,5 +1,7 @@
 package ope
 
+import "core:math/linalg"
+
 import "../backends"
 
 Shape :: union {
@@ -7,13 +9,20 @@ Shape :: union {
 	Quad,
 	Cube,
 }
-
-Triangle :: union {
-	backends.OpenGLTriangle,
-	backends.MetalTriangle,
+when ODIN_OS == .Darwin {
+	Triangle :: union {
+		backends.OpenGLTriangle,
+		backends.MetalTriangle,
+	}
+} else {
+	Triangle :: union {
+		backends.OpenGLTriangle,
+	}
 }
 
-Quad :: union {}
+Quad :: union {
+	backends.OpenGLQuad,
+}
 
 Cube :: union {}
 
@@ -25,20 +34,51 @@ create_triangle :: proc() -> Shape {
 	case .Vulkan:
 		break
 	case .Metal:
-		triangle = backends.metal_init_triangle()
+		when ODIN_OS == .Darwin {
+			triangle = backends.metal_init_triangle()
+		}
 	}
 	return triangle
 }
 
-draw_shape :: proc(shape: ^Shape) {
+create_quad :: proc() -> Shape {
+	quad: Quad
 	switch ope_context.backend {
 	case .OpenGL:
-		opengl_triangle: backends.OpenGLTriangle = shape.(Triangle).(backends.OpenGLTriangle)
-		backends.opengl_draw_triangle(&opengl_triangle)
+		quad = backends.opengl_init_quad()
 	case .Vulkan:
 		break
 	case .Metal:
-		metal_triangle: backends.MetalTriangle = shape.(Triangle).(backends.MetalTriangle)
-		backends.metal_draw_triangle(&metal_triangle)
+		break
+	}
+	return quad
+}
+
+draw_shape :: proc(
+	shape: ^Shape,
+	position: linalg.Vector3f32 = {0, 0, 0},
+	rotation: linalg.Vector3f32 = {1, 1, 1},
+	angle: f32 = 0,
+	scale: linalg.Vector3f32 = {1, 1, 1},
+) {
+	switch ope_context.backend {
+	case .OpenGL:
+		switch s in shape {
+		case Triangle:
+			triangle: backends.OpenGLTriangle = s.(backends.OpenGLTriangle)
+			backends.opengl_draw_triangle(&triangle, position, rotation, angle, scale)
+		case Quad:
+			quad: backends.OpenGLQuad = s.(backends.OpenGLQuad)
+			backends.opengl_draw_quad(&quad, position, rotation, angle, scale)
+		case Cube:
+			break
+		}
+	case .Vulkan:
+		break
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			metal_triangle: backends.MetalTriangle = shape.(Triangle).(backends.MetalTriangle)
+			backends.metal_draw_triangle(&metal_triangle)
+		}
 	}
 }

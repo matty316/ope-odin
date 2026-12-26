@@ -1,3 +1,4 @@
+#+build darwin
 package backends
 
 import mtl "vendor:darwin/Metal"

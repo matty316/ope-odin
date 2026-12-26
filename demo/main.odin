@@ -3,14 +3,14 @@ package demo
 import "../ope"
 
 main :: proc() {
-	ope.init(.Metal)
+	ope.init(.OpenGL)
 
-	triangle := ope.create_triangle()
+	quad := ope.create_quad()
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
 
-		ope.draw_shape(&triangle)
+		ope.draw_shape(&quad)
 
 		ope.end_drawing()
 	}

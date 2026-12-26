@@ -24,7 +24,12 @@ init :: proc(backend: Backend = .OpenGL) {
 	ok: bool
 	switch backend {
 	case .OpenGL:
-		ok = backends.init_opengl()
+		when ODIN_OS != .Darwin {
+			ok = backends.init_opengl()
+		} else {
+			fmt.println("ope, opengl is only available on non apple platforms")
+			os.exit(1)
+		}
 	case .Vulkan:
 		ok = backends.init_vulkan()
 	case .Metal:

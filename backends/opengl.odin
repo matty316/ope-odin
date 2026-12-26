@@ -2,6 +2,7 @@ package backends
 
 import "base:runtime"
 import "core:fmt"
+import "core:math/linalg"
 import "core:os"
 import gl "vendor:OpenGL"
 import "vendor:glfw"
@@ -9,8 +10,12 @@ import "vendor:glfw"
 import utils "../utils"
 
 OpenGLContext :: struct {
-	window:         glfw.WindowHandle,
-	shader_program: u32,
+	window:                glfw.WindowHandle,
+	shader_program:        u32,
+	camera:                utils.Camera,
+	first_mouse:           bool,
+	last_x, last_y:        f32,
+	delta_time, last_time: f32,
 }
 
 gl_context: OpenGLContext
@@ -18,13 +23,18 @@ gl_context: OpenGLContext
 init_opengl :: proc() -> bool {
 	glfw.Init()
 
-	glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 3)
-	glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 3)
-	glfw.WindowHint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
-
-	when ODIN_OS == .Darwin {
-		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, true)
+	gl_context = {
+		camera      = utils.camera(),
+		first_mouse = true,
+		last_x      = utils.SCREEN_WIDTH / 2,
+		last_y      = utils.SCREEN_HEIGHT / 2,
+		delta_time  = 0,
+		last_time   = f32(glfw.GetTime()),
 	}
+
+	glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 4)
+	glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 6)
+	glfw.WindowHint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
 
 	gl_context.window = glfw.CreateWindow(
 		utils.SCREEN_WIDTH,
@@ -37,8 +47,11 @@ init_opengl :: proc() -> bool {
 
 	glfw.MakeContextCurrent(gl_context.window)
 	glfw.SetFramebufferSizeCallback(gl_context.window, framebuffer_callback)
+	glfw.SetCursorPosCallback(gl_context.window, gl_mouse_callback)
 
-	gl.load_up_to(3, 3, glfw.gl_set_proc_address)
+	glfw.SetInputMode(gl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
+
+	gl.load_up_to(4, 6, glfw.gl_set_proc_address)
 
 	vertex_shader := string(#load("../shaders/shader.vert.glsl"))
 	fragment_shader := string(#load("../shaders/shader.frag.glsl"))
@@ -53,6 +66,14 @@ opengl_process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_ESCAPE) == glfw.PRESS {
 		glfw.SetWindowShouldClose(window, true)
 	}
+
+	movement: utils.Movement
+	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
+	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
+	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
+	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
+
+	utils.process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
 }
 
 framebuffer_callback :: proc "c" (window: glfw.WindowHandle, w, h: i32) {
@@ -64,15 +85,69 @@ opengl_window_should_close :: proc() -> bool {
 }
 
 opengl_begin_drawing :: proc() {
+	current_time := f32(glfw.GetTime())
+	gl_context.delta_time = current_time - gl_context.last_time
+	gl_context.last_time = current_time
+
 	opengl_process_inputs(gl_context.window)
 
 	gl.ClearColor(0.2, 0.3, 0.3, 1.0)
 	gl.Clear(gl.COLOR_BUFFER_BIT)
 
 	gl.UseProgram(gl_context.shader_program)
+
+	view := utils.get_view(&gl_context.camera)
+	w, h := glfw.GetFramebufferSize(gl_context.window)
+	gl.Viewport(0, 0, w, h)
+	proj := linalg.matrix4_perspective_f32(linalg.to_radians(f32(45)), f32(w) / f32(h), 0.1, 100)
+
+	vp := proj * view
+
+	set_mat4(gl_context.shader_program, "vp", &vp)
 }
 
 opengl_end_drawing :: proc() {
 	glfw.SwapBuffers(gl_context.window)
 	glfw.PollEvents()
+}
+
+set_bool :: proc(program: u32, name: cstring, value: bool) {
+	gl.Uniform1i(gl.GetUniformLocation(program, name), i32(value))
+}
+
+set_int :: proc(program: u32, name: cstring, value: i32) {
+	gl.Uniform1i(gl.GetUniformLocation(program, name), value)
+}
+
+set_float :: proc(program: u32, name: cstring, value: f32) {
+	gl.Uniform1f(gl.GetUniformLocation(program, name), value)
+}
+
+set_vec3 :: proc(program: u32, name: cstring, value: [3]f32) {
+	v := value
+	gl.Uniform3fv(gl.GetUniformLocation(program, name), 1, &v[0])
+}
+
+set_mat4 :: proc(program: u32, name: cstring, mat: ^matrix[4, 4]f32) {
+	gl.UniformMatrix4fv(gl.GetUniformLocation(program, name), 1, false, &mat[0, 0])
+}
+
+gl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
+	context = runtime.default_context()
+	xpos := f32(xposIn)
+	ypos := f32(yposIn)
+
+	if gl_context.first_mouse {
+		gl_context.last_x = xpos
+		gl_context.last_y = ypos
+		gl_context.first_mouse = false
+	}
+
+	xoffset := xpos - gl_context.last_x
+	yoffset := ypos - gl_context.last_y
+
+	gl_context.last_x = xpos
+	gl_context.last_y = ypos
+
+	utils.process_mouse(&gl_context.camera, xoffset, yoffset)
 }
