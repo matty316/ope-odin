@@ -71,22 +71,6 @@ begin_drawing :: proc() {
 	}
 }
 
-draw :: proc() {
-	switch ope_context.backend {
-	case .OpenGL:
-		backends.opengl_draw()
-	case .Vulkan:
-		backends.vulkan_draw()
-	case .Metal:
-		when ODIN_OS == .Darwin {
-			backends.metal_draw()
-		} else {
-			fmt.println("ope, metal is only available on apple platforms")
-			os.exit(1)
-		}
-	}
-}
-
 end_drawing :: proc() {
 	switch ope_context.backend {
 	case .OpenGL:

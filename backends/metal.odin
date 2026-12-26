@@ -15,6 +15,7 @@ SHADER :: #load("../shaders/shader.metal", cstring)
 
 MetalContext :: struct {
 	window:                 glfw.WindowHandle,
+	device:                 ^mtl.Device,
 	metal_drawable:         ^ca.MetalDrawable,
 	metal_layer:            ^ca.MetalLayer,
 	command_queue:          ^mtl.CommandQueue,
@@ -22,14 +23,13 @@ MetalContext :: struct {
 	render_command_encoder: ^mtl.RenderCommandEncoder,
 	command_buffer:         ^mtl.CommandBuffer,
 	render_pass_desc:       ^mtl.RenderPassDescriptor,
-	vertex_buffer:          ^mtl.Buffer,
 }
 
 mtl_context: MetalContext
 
 init_metal :: proc() -> bool {
 	mtl_context = {}
-	device := mtl.CreateSystemDefaultDevice()
+	mtl_context.device = mtl.CreateSystemDefaultDevice()
 
 	glfw.Init()
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
@@ -48,30 +48,20 @@ init_metal :: proc() -> bool {
 	assert(metal_window != nil)
 
 	mtl_context.metal_layer = ca.MetalLayer.layer()
-	mtl_context.metal_layer->setDevice(device)
+	mtl_context.metal_layer->setDevice(mtl_context.device)
 	mtl_context.metal_layer->setPixelFormat(.BGRA8Unorm)
 	mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(w), ns.Float(h)})
 	metal_window->contentView()->setLayer(mtl_context.metal_layer)
 	metal_window->contentView()->setWantsLayer(true)
-	
-	//odinfmt: disable
-	vertices: []f32 = {
-		-0.5, -0.5, 0.0,
-		 0.5, -0.5, 0.0,
-		 0.0,  0.5, 0.0,
-	}
-	//odinfmt: enable
 
-	mtl_context.vertex_buffer = device->newBufferWithSlice(vertices[:], {.StorageModeManaged})
-
-	library, err := device->newLibraryWithSource(ns.AT(SHADER), nil)
+	library, err := mtl_context.device->newLibraryWithSource(ns.AT(SHADER), nil)
 	if err != nil {
 		fmt.printfln("%s", err)
 		os.exit(1)
 	}
 	assert(library != nil)
 
-	mtl_context.command_queue = device->newCommandQueue()
+	mtl_context.command_queue = mtl_context.device->newCommandQueue()
 	assert(mtl_context.command_queue != nil)
 
 	vertex_func := library->newFunctionWithName(ns.AT("vertex_main"))
@@ -85,7 +75,7 @@ init_metal :: proc() -> bool {
 	pixel_format := mtl_context.metal_layer->pixelFormat()
 	render_pipeline_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
 	pipeline_err: ^ns.Error
-	mtl_context.pipeline, pipeline_err = device->newRenderPipelineStateWithDescriptor(
+	mtl_context.pipeline, pipeline_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
 		render_pipeline_desc,
 	)
 	if pipeline_err != nil {
@@ -119,11 +109,6 @@ metal_begin_drawing :: proc() {
 	)
 
 	mtl_context.render_command_encoder->setRenderPipelineState(mtl_context.pipeline)
-}
-
-metal_draw :: proc() {
-	mtl_context.render_command_encoder->setVertexBuffer(mtl_context.vertex_buffer, 0, 0)
-	mtl_context.render_command_encoder->drawPrimitives(.Triangle, 0, 3)
 }
 
 metal_end_drawing :: proc() {
