@@ -19,6 +19,14 @@ OpeContext :: struct {
 
 ope_context: OpeContext
 
+init_auto :: proc() {
+	when ODIN_OS == .Darwin {
+		init(.Metal)
+	} else {
+		init(.OpenGL)
+	}
+}
+
 init :: proc(backend: Backend) {
 	ope_context = {
 		backend = backend,
