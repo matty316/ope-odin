@@ -44,12 +44,13 @@ metal_draw_triangle :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 	texture: MetalTexture,
+	color: Color,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
-	mtl_context.uniforms.model = model_mat
+	mtl_context.vertex_uniforms.model = model_mat
 	mtl_context.render_command_encoder->setVertexBytes(
-		&mtl_context.uniforms,
-		size_of(MetalUniforms),
+		&mtl_context.vertex_uniforms,
+		size_of(MetalVertexUniforms),
 		1,
 	)
 
@@ -66,12 +67,23 @@ metal_draw_quad :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 	texture: MetalTexture,
+	color: Color,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
-	mtl_context.uniforms.model = model_mat
+	mtl_context.vertex_uniforms.model = model_mat
 	mtl_context.render_command_encoder->setVertexBytes(
-		&mtl_context.uniforms,
-		size_of(MetalUniforms),
+		&mtl_context.vertex_uniforms,
+		size_of(MetalVertexUniforms),
+		1,
+	)
+
+	fragment_uniforms := MetalFragmentUniforms {
+		color = color,
+	}
+
+	mtl_context.render_command_encoder->setFragmentBytes(
+		&fragment_uniforms,
+		size_of(MetalFragmentUniforms),
 		1,
 	)
 

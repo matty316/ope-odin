@@ -26,13 +26,17 @@ MetalContext :: struct {
 	first_mouse:            bool,
 	last_x, last_y:         f32,
 	delta_time, last_time:  f32,
-	uniforms:               MetalUniforms,
+	vertex_uniforms:        MetalVertexUniforms,
 }
 
 mtl_context: MetalContext
 
-MetalUniforms :: struct {
+MetalVertexUniforms :: struct {
 	model, vp: matrix[4, 4]f32,
+}
+
+MetalFragmentUniforms :: struct {
+	color: Color,
 }
 
 init_metal :: proc() -> bool {
@@ -50,13 +54,7 @@ init_metal :: proc() -> bool {
 	mtl_context.last_time = f32(glfw.GetTime())
 
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
-	mtl_context.window = glfw.CreateWindow(
-		SCREEN_WIDTH,
-		SCREEN_HEIGHT,
-		"OpeMetal",
-		nil,
-		nil,
-	)
+	mtl_context.window = glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeMetal", nil, nil)
 	assert(mtl_context.window != nil)
 
 	w, h := glfw.GetFramebufferSize(mtl_context.window)
@@ -154,7 +152,7 @@ metal_begin_drawing :: proc() {
 	proj := get_proj(mtl_context.window)
 	view := get_view(&mtl_context.camera)
 
-	mtl_context.uniforms.vp = proj * view
+	mtl_context.vertex_uniforms.vp = proj * view
 }
 
 metal_end_drawing :: proc() {
