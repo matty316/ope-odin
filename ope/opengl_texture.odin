@@ -20,6 +20,8 @@ gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
 	gl.TextureStorage2D(texture.id, 1, gl.RGBA8, w, h)
 	gl.TextureSubImage2D(texture.id, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
 
+	gl.GenerateTextureMipmap(texture.id)
+
 	stb.image_free(pixels)
 
 	return texture
