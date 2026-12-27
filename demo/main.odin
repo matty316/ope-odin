@@ -3,7 +3,7 @@ package demo
 import "../ope"
 
 main :: proc() {
-	ope.init(.OpenGL3)
+	ope.init(.Metal)
 
 	shape := ope.create_cube()
 	floor := ope.create_quad()

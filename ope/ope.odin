@@ -26,7 +26,14 @@ init :: proc(backend: Backend) {
 
 	ok: bool
 	switch backend {
-	case .OpenGL, .OpenGL3:
+	case .OpenGL:
+		when ODIN_OS != .Darwin {
+			ok = init_opengl()
+		} else {
+			fmt.println("ope, opengl 4.6 not supported on apple platforms. try .OpenGL3 or .Metal")
+			os.exit(1)
+		}
+	case .OpenGL3:
 		ok = init_opengl()
 	case .Vulkan:
 		ok = init_vulkan()
