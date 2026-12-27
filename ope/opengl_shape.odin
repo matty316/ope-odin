@@ -124,18 +124,18 @@ create_buffers_with_indices :: proc(vertices: []Vertex, indices: []u32) -> u32 {
 	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 	gl.BufferData(
 		gl.ELEMENT_ARRAY_BUFFER,
-		size_of(i32) * len(indices),
+		size_of(u32) * len(indices),
 		raw_data(indices),
 		gl.STATIC_DRAW,
 	)
 
-	gl.VertexAttribPointer(0, 3, gl.FLOAT, gl.FALSE, 3 * size_of(f32), offset_of(Vertex, pos))
+	gl.VertexAttribPointer(0, 3, gl.FLOAT, gl.FALSE, size_of(Vertex), offset_of(Vertex, pos))
 	gl.EnableVertexAttribArray(0)
 
-	gl.VertexAttribPointer(1, 3, gl.FLOAT, gl.FALSE, 6 * size_of(f32), offset_of(Vertex, norm))
+	gl.VertexAttribPointer(1, 3, gl.FLOAT, gl.FALSE, size_of(Vertex), offset_of(Vertex, norm))
 	gl.EnableVertexAttribArray(1)
 
-	gl.VertexAttribPointer(2, 2, gl.FLOAT, gl.FALSE, 8 * size_of(f32), offset_of(Vertex, uv))
+	gl.VertexAttribPointer(2, 2, gl.FLOAT, gl.FALSE, size_of(Vertex), offset_of(Vertex, uv))
 	gl.EnableVertexAttribArray(2)
 
 
