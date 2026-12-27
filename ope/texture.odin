@@ -32,9 +32,9 @@ load_texture :: proc(path: cstring) -> Texture {
 load_cubemap :: proc(paths: [6]cstring) -> Texture {
 	switch ope_context.backend {
 	case .OpenGL:
-		break
+		return gl_load_cubemap_dsa(paths)
 	case .OpenGL3:
-		break
+		return gl_load_cubemap(paths)
 	case .Vulkan:
 	case .Metal:
 		when ODIN_OS == .Darwin {

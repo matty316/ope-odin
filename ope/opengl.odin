@@ -15,6 +15,9 @@ OpenGLContext :: struct {
 	last_x, last_y:        f32,
 	delta_time, last_time: f32,
 	num_of_point_lights:   i32,
+	skybox_program:        u32,
+	skybox_cubemap:        OpenGLTexture,
+	skybox_cube:           OpenGLCube,
 }
 
 gl_context: OpenGLContext
@@ -64,6 +67,14 @@ init_opengl :: proc() -> bool {
 	gl_context.shader_program, program_ok = gl.load_shaders_source(vertex_shader, fragment_shader)
 	assert(program_ok)
 
+	skybox_vert := string(#load("../shaders/skybox.vert.glsl"))
+	skybox_frag := string(#load("../shaders/skybox.frag.glsl"))
+	skybox_ok: bool
+	gl_context.skybox_program, skybox_ok = gl.load_shaders_source(skybox_vert, skybox_frag)
+	assert(skybox_ok)
+
+	gl.UseProgram(gl_context.skybox_program)
+	set_int(gl_context.skybox_program, "skybox", 0)
 	gl.UseProgram(gl_context.shader_program)
 
 	gl.Enable(gl.DEPTH_TEST)

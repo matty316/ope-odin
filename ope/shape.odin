@@ -213,7 +213,7 @@ draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, til
 create_skybox :: proc(paths: [6]cstring) {
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
-		break
+		opengl_create_skybox(paths)
 	case .Vulkan:
 		break
 	case .Metal:
@@ -226,7 +226,7 @@ create_skybox :: proc(paths: [6]cstring) {
 draw_skybox :: proc() {
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
-		break
+		opengl_draw_skybox()
 	case .Vulkan:
 		break
 	case .Metal:

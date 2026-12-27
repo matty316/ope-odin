@@ -352,3 +352,45 @@ opengl_draw_cube :: proc(
 	gl.BindVertexArray(cube.vao)
 	gl.DrawElements(gl.TRIANGLES, 36, gl.UNSIGNED_INT, nil)
 }
+
+opengl_create_skybox :: proc(paths: [6]cstring) {
+	if ope_context.backend == .OpenGL {
+		gl_context.skybox_cubemap = gl_load_cubemap_dsa(paths)
+	} else {
+		gl_context.skybox_cubemap = gl_load_cubemap(paths)
+	}
+	gl_context.skybox_cube = opengl_init_cube()
+}
+
+opengl_draw_skybox :: proc() {
+	// 1. Depth function LEQUAL (so z = 1.0 passes) & disable depth writes
+	gl.DepthFunc(gl.LEQUAL)
+	gl.DepthMask(gl.FALSE)
+	gl.Disable(gl.CULL_FACE)
+
+	gl.UseProgram(gl_context.skybox_program)
+
+	// 2. Strip translation from view matrix
+	view := get_view(&gl_context.camera)
+	view[3] = {0, 0, 0, 1}
+	proj := get_proj(gl_context.window)
+	vp := proj * view
+	set_mat4(gl_context.skybox_program, "vp", &vp)
+
+	// 3. Bind cubemap & draw cube
+	if ope_context.backend == .OpenGL {
+		gl.BindTextureUnit(0, gl_context.skybox_cubemap.id)
+	} else {
+		gl.ActiveTexture(gl.TEXTURE0)
+		gl.BindTexture(gl.TEXTURE_CUBE_MAP, gl_context.skybox_cubemap.id)
+	}
+
+	gl.BindVertexArray(gl_context.skybox_cube.vao)
+	gl.DrawElements(gl.TRIANGLES, 36, gl.UNSIGNED_INT, nil)
+
+	// 4. Restore default state for next frame
+	gl.DepthMask(gl.TRUE)
+	gl.DepthFunc(gl.LESS)
+	gl.Enable(gl.CULL_FACE)
+	gl.UseProgram(gl_context.shader_program)
+}
