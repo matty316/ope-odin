@@ -43,7 +43,7 @@ when ODIN_OS == .Darwin {
 create_triangle :: proc() -> Shape {
 	triangle: Triangle
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		triangle = opengl_init_triangle()
 	case .Vulkan:
 		break
@@ -58,7 +58,7 @@ create_triangle :: proc() -> Shape {
 create_quad :: proc() -> Shape {
 	quad: Quad
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		quad = opengl_init_quad()
 	case .Vulkan:
 		break
@@ -73,7 +73,7 @@ create_quad :: proc() -> Shape {
 create_cube :: proc() -> Shape {
 	cube: Cube
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		cube = opengl_init_cube()
 	case .Vulkan:
 		break
@@ -100,7 +100,7 @@ draw_shape :: proc(
 	angle_radians := linalg.to_radians(angle)
 
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		switch s in shape {
 		case Triangle:
 			triangle: OpenGLTriangle = s.(OpenGLTriangle)

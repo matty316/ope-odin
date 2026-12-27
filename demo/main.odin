@@ -3,11 +3,7 @@ package demo
 import "../ope"
 
 main :: proc() {
-	when ODIN_OS == .Darwin {
-		ope.init(.Metal)
-	} else {
-		ope.init(.OpenGL)
-	}
+	ope.init(.OpenGL3)
 
 	shape := ope.create_cube()
 	floor := ope.create_quad()

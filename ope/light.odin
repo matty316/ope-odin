@@ -24,7 +24,7 @@ add_dir_light :: proc(
 	specular: [3]f32 = {0.5, 0.5, 0.5},
 ) {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		gl_add_dir_light({direction, ambient, diffuse, specular})
 	case .Vulkan:
 		break
@@ -43,7 +43,7 @@ add_point_light :: proc(
 	attenuation: [3]f32 = {1, 0.09, 0.032},
 ) {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		gl_add_point_light({position, ambient, diffuse, specular, attenuation})
 	case .Vulkan:
 		break

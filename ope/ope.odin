@@ -6,6 +6,7 @@ import "vendor:glfw"
 
 Backend :: enum {
 	OpenGL,
+	OpenGL3,
 	Vulkan,
 	Metal,
 }
@@ -25,13 +26,8 @@ init :: proc(backend: Backend) {
 
 	ok: bool
 	switch backend {
-	case .OpenGL:
-		when ODIN_OS != .Darwin {
-			ok = init_opengl()
-		} else {
-			fmt.println("ope, opengl is only available on non apple platforms")
-			os.exit(1)
-		}
+	case .OpenGL, .OpenGL3:
+		ok = init_opengl()
 	case .Vulkan:
 		ok = init_vulkan()
 	case .Metal:
@@ -50,7 +46,7 @@ init :: proc(backend: Backend) {
 
 window_should_close :: proc() -> bool {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		return opengl_window_should_close()
 	case .Vulkan:
 		return vulkan_window_should_close()
@@ -67,7 +63,7 @@ window_should_close :: proc() -> bool {
 
 begin_drawing :: proc() {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		opengl_begin_drawing()
 	case .Vulkan:
 		vulkan_begin_drawing()
@@ -83,7 +79,7 @@ begin_drawing :: proc() {
 
 end_drawing :: proc() {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 		opengl_end_drawing()
 	case .Vulkan:
 		vulkan_end_drawing()
@@ -99,7 +95,7 @@ end_drawing :: proc() {
 
 cleanup :: proc() {
 	switch ope_context.backend {
-	case .OpenGL:
+	case .OpenGL, .OpenGL3:
 	//todo
 	case .Vulkan:
 		vulkan_cleanup()

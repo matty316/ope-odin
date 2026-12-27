@@ -1,5 +1,7 @@
 package ope
 
+import stb "vendor:stb/image"
+
 when ODIN_OS == .Darwin {
 	Texture :: union {
 		MetalTexture,
@@ -14,6 +16,8 @@ when ODIN_OS == .Darwin {
 load_texture :: proc(path: cstring) -> Texture {
 	switch ope_context.backend {
 	case .OpenGL:
+		return gl_load_texture_dsa(path)
+	case .OpenGL3:
 		return gl_load_texture(path)
 	case .Vulkan:
 		break
@@ -24,8 +28,6 @@ load_texture :: proc(path: cstring) -> Texture {
 	}
 	return {}
 }
-
-import stb "vendor:stb/image"
 
 load_image :: proc(path: cstring) -> (i32, i32, [^]u8) {
 	stb.set_flip_vertically_on_load(1)

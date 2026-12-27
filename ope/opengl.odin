@@ -31,9 +31,18 @@ init_opengl :: proc() -> bool {
 		last_time   = f32(glfw.GetTime()),
 	}
 
-	glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 4)
-	glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 6)
+	if ope_context.backend == .OpenGL {
+		glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 4)
+		glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 6)
+	} else {
+		glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 3)
+		glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 3)
+	}
 	glfw.WindowHint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
+
+	when ODIN_OS == .Darwin {
+		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
+	}
 
 	gl_context.window = glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeGL", nil, nil)
 	assert(gl_context.window != nil)
@@ -43,7 +52,11 @@ init_opengl :: proc() -> bool {
 
 	glfw.SetInputMode(gl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
 
-	gl.load_up_to(4, 6, glfw.gl_set_proc_address)
+	if ope_context.backend == .OpenGL {
+		gl.load_up_to(4, 6, glfw.gl_set_proc_address)
+	} else {
+		gl.load_up_to(3, 3, glfw.gl_set_proc_address)
+	}
 
 	vertex_shader := string(#load("../shaders/shader.vert.glsl"))
 	fragment_shader := string(#load("../shaders/shader.frag.glsl"))

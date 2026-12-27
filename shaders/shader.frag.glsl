@@ -1,4 +1,4 @@
-#version 460 core
+#version 330 core
 
 #define MAX_POINT_LIGHTS 4
 
@@ -17,14 +17,14 @@ struct PointLight {
   vec3 attenuation;
 };
 
-layout(location = 0) out vec4 FragColor;
+out vec4 FragColor;
 
-layout(location = 0) in vec3 frag_pos;
-layout(location = 1) in vec3 normal;
-layout(location = 2) in vec2 uv;
+in vec3 frag_pos;
+in vec3 normal;
+in vec2 uv;
 
-layout(binding = 0) uniform sampler2D diffuseSampler;
-layout(binding = 1) uniform sampler2D specularSampler;
+uniform sampler2D diffuseSampler;
+uniform sampler2D specularSampler;
 
 uniform vec3 view_pos;
 uniform vec4 color;
