@@ -1,28 +1,36 @@
 package ope
 
-import "../backends"
-
 when ODIN_OS == .Darwin {
 	Texture :: union {
-		backends.MetalTexture,
-		backends.OpenGLTexture,
+		MetalTexture,
+		OpenGLTexture,
 	}
 } else {
 	Texture :: union {
-		backends.OpenGLTexture,
+		OpenGLTexture,
 	}
 }
 
 load_texture :: proc(path: cstring) -> Texture {
 	switch ope_context.backend {
 	case .OpenGL:
-		return backends.gl_load_texture(path)
+		return gl_load_texture(path)
 	case .Vulkan:
 		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			return backends.mtl_load_texture(path)
+			return mtl_load_texture(path)
 		}
 	}
 	return {}
+}
+
+import stb "vendor:stb/image"
+
+load_image :: proc(path: cstring) -> (i32, i32, [^]u8) {
+	stb.set_flip_vertically_on_load(1)
+	w, h: i32
+	pixels := stb.load(path, &w, &h, nil, 4)
+	assert(pixels != nil)
+	return w, h, pixels
 }

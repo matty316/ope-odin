@@ -1,4 +1,4 @@
-package utils
+package ope
 
 Vertex :: struct {
 	pos: [3]f32,

@@ -1,9 +1,7 @@
-package backends
+package ope
 
 import "core:math/linalg"
 import gl "vendor:OpenGL"
-
-import "../utils"
 
 OpenGLTriangle :: struct {
 	vao: u32,
@@ -16,7 +14,7 @@ OpenGLQuad :: struct {
 opengl_init_triangle :: proc() -> OpenGLTriangle {
 	triangle: OpenGLTriangle
 
-	triangle.vao = create_buffers(utils.triangle_vertices)
+	triangle.vao = create_buffers(triangle_vertices)
 
 	return triangle
 }
@@ -24,30 +22,30 @@ opengl_init_triangle :: proc() -> OpenGLTriangle {
 opengl_init_quad :: proc() -> OpenGLQuad {
 	quad: OpenGLQuad
 
-	quad.vao = create_buffers_with_indices(utils.quad_vertices, utils.quad_indices)
+	quad.vao = create_buffers_with_indices(quad_vertices, quad_indices)
 
 	return quad
 }
 
-create_buffers :: proc(vertices: []utils.Vertex) -> u32 {
+create_buffers :: proc(vertices: []Vertex) -> u32 {
 	vao, vbo: u32
 	gl.CreateVertexArrays(1, &vao)
 	gl.CreateBuffers(1, &vbo)
 
 	gl.NamedBufferStorage(
 		vbo,
-		size_of(utils.Vertex) * len(vertices),
+		size_of(Vertex) * len(vertices),
 		raw_data(vertices),
 		gl.DYNAMIC_STORAGE_BIT,
 	)
 
-	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(utils.Vertex))
+	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(Vertex))
 
 	gl.EnableVertexArrayAttrib(vao, 0)
 	gl.EnableVertexArrayAttrib(vao, 1)
 
-	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(utils.Vertex, pos)))
-	gl.VertexArrayAttribFormat(vao, 1, 2, gl.FLOAT, gl.FALSE, u32(offset_of(utils.Vertex, uv)))
+	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, pos)))
+	gl.VertexArrayAttribFormat(vao, 1, 2, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, uv)))
 
 	gl.VertexArrayAttribBinding(vao, 0, 0)
 	gl.VertexArrayAttribBinding(vao, 1, 0)
@@ -55,7 +53,7 @@ create_buffers :: proc(vertices: []utils.Vertex) -> u32 {
 	return vao
 }
 
-create_buffers_with_indices :: proc(vertices: []utils.Vertex, indices: []u32) -> u32 {
+create_buffers_with_indices :: proc(vertices: []Vertex, indices: []u32) -> u32 {
 	vao, vbo, ibo: u32
 	gl.CreateVertexArrays(1, &vao)
 	gl.CreateBuffers(1, &vbo)
@@ -63,7 +61,7 @@ create_buffers_with_indices :: proc(vertices: []utils.Vertex, indices: []u32) ->
 
 	gl.NamedBufferStorage(
 		vbo,
-		size_of(utils.Vertex) * len(vertices),
+		size_of(Vertex) * len(vertices),
 		raw_data(vertices),
 		gl.DYNAMIC_STORAGE_BIT,
 	)
@@ -75,14 +73,14 @@ create_buffers_with_indices :: proc(vertices: []utils.Vertex, indices: []u32) ->
 		gl.DYNAMIC_STORAGE_BIT,
 	)
 
-	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(utils.Vertex))
+	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(Vertex))
 	gl.VertexArrayElementBuffer(vao, ibo)
 
 	gl.EnableVertexArrayAttrib(vao, 0)
 	gl.EnableVertexArrayAttrib(vao, 1)
 
-	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(utils.Vertex, pos)))
-	gl.VertexArrayAttribFormat(vao, 1, 2, gl.FLOAT, gl.FALSE, u32(offset_of(utils.Vertex, uv)))
+	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, pos)))
+	gl.VertexArrayAttribFormat(vao, 1, 2, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, uv)))
 
 	gl.VertexArrayAttribBinding(vao, 0, 0)
 	gl.VertexArrayAttribBinding(vao, 1, 0)
@@ -99,7 +97,7 @@ opengl_draw_triangle :: proc(
 	scale: linalg.Vector3f32,
 	texture: OpenGLTexture,
 ) {
-	model_mat := utils.get_model(position, rotation, angle, scale)
+	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	gl.BindTextureUnit(0, texture.id)
@@ -116,7 +114,7 @@ opengl_draw_quad :: proc(
 	scale: linalg.Vector3f32,
 	texture: OpenGLTexture,
 ) {
-	model_mat := utils.get_model(position, rotation, angle, scale)
+	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	gl.BindTextureUnit(0, texture.id)

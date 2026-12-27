@@ -1,4 +1,4 @@
-package backends
+package ope
 
 import gl "vendor:OpenGL"
 import stb "vendor:stb/image"

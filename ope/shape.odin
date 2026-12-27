@@ -2,8 +2,6 @@ package ope
 
 import "core:math/linalg"
 
-import "../backends"
-
 Shape :: union {
 	Triangle,
 	Quad,
@@ -11,22 +9,22 @@ Shape :: union {
 }
 when ODIN_OS == .Darwin {
 	Triangle :: union {
-		backends.OpenGLTriangle,
-		backends.MetalTriangle,
+		OpenGLTriangle,
+		MetalTriangle,
 	}
 } else {
 	Triangle :: union {
-		backends.OpenGLTriangle,
+		OpenGLTriangle,
 	}
 }
 when ODIN_OS == .Darwin {
 	Quad :: union {
-		backends.OpenGLQuad,
-		backends.MetalQuad,
+		OpenGLQuad,
+		MetalQuad,
 	}
 } else {
 	Quad :: union {
-		backends.OpenGLQuad,
+		OpenGLQuad,
 	}
 }
 
@@ -36,12 +34,12 @@ create_triangle :: proc() -> Shape {
 	triangle: Triangle
 	switch ope_context.backend {
 	case .OpenGL:
-		triangle = backends.opengl_init_triangle()
+		triangle = opengl_init_triangle()
 	case .Vulkan:
 		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			triangle = backends.metal_init_triangle()
+			triangle = metal_init_triangle()
 		}
 	}
 	return triangle
@@ -51,12 +49,12 @@ create_quad :: proc() -> Shape {
 	quad: Quad
 	switch ope_context.backend {
 	case .OpenGL:
-		quad = backends.opengl_init_quad()
+		quad = opengl_init_quad()
 	case .Vulkan:
 		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			quad = backends.metal_init_quad()
+			quad = metal_init_quad()
 		}
 	}
 	return quad
@@ -69,6 +67,7 @@ draw_shape :: proc(
 	angle: f32 = 0,
 	scale: linalg.Vector3f32 = {1, 1, 1},
 	texture: Texture = ope_context.white_texture,
+	color: Color = {1, 0, 0, 1},
 ) {
 	angle_radians := linalg.to_radians(angle)
 
@@ -76,24 +75,24 @@ draw_shape :: proc(
 	case .OpenGL:
 		switch s in shape {
 		case Triangle:
-			triangle: backends.OpenGLTriangle = s.(backends.OpenGLTriangle)
-			backends.opengl_draw_triangle(
+			triangle: OpenGLTriangle = s.(OpenGLTriangle)
+			opengl_draw_triangle(
 				&triangle,
 				position,
 				rotation,
 				angle_radians,
 				scale,
-				texture.(backends.OpenGLTexture),
+				texture.(OpenGLTexture),
 			)
 		case Quad:
-			quad: backends.OpenGLQuad = s.(backends.OpenGLQuad)
-			backends.opengl_draw_quad(
+			quad: OpenGLQuad = s.(OpenGLQuad)
+			opengl_draw_quad(
 				&quad,
 				position,
 				rotation,
 				angle_radians,
 				scale,
-				texture.(backends.OpenGLTexture),
+				texture.(OpenGLTexture),
 			)
 		case Cube:
 			break
@@ -104,24 +103,24 @@ draw_shape :: proc(
 		when ODIN_OS == .Darwin {
 			switch s in shape {
 			case Triangle:
-				triangle: backends.MetalTriangle = s.(backends.MetalTriangle)
-				backends.metal_draw_triangle(
+				triangle: MetalTriangle = s.(MetalTriangle)
+				metal_draw_triangle(
 					&triangle,
 					position,
 					rotation,
 					angle_radians,
 					scale,
-					texture.(backends.MetalTexture),
+					texture.(MetalTexture),
 				)
 			case Quad:
-				quad: backends.MetalQuad = s.(backends.MetalQuad)
-				backends.metal_draw_quad(
+				quad: MetalQuad = s.(MetalQuad)
+				metal_draw_quad(
 					&quad,
 					position,
 					rotation,
 					angle_radians,
 					scale,
-					texture.(backends.MetalTexture),
+					texture.(MetalTexture),
 				)
 			case Cube:
 				break

@@ -1,10 +1,8 @@
 #+build darwin
-package backends
+package ope
 
 import "core:math/linalg"
 import mtl "vendor:darwin/Metal"
-
-import "../utils"
 
 MetalTriangle :: struct {
 	vertex_buffer: ^mtl.Buffer,
@@ -19,7 +17,7 @@ metal_init_triangle :: proc() -> MetalTriangle {
 	triangle: MetalTriangle
 
 	triangle.vertex_buffer = mtl_context.device->newBufferWithSlice(
-		utils.triangle_vertices[:],
+		triangle_vertices[:],
 		{.StorageModeManaged},
 	)
 	return triangle
@@ -29,11 +27,11 @@ metal_init_quad :: proc() -> MetalQuad {
 	quad: MetalQuad
 
 	quad.vertex_buffer = mtl_context.device->newBufferWithSlice(
-		utils.quad_vertices[:],
+		quad_vertices[:],
 		{.StorageModeManaged},
 	)
 	quad.index_buffer = mtl_context.device->newBufferWithSlice(
-		utils.quad_indices[:],
+		quad_indices[:],
 		{.StorageModeManaged},
 	)
 	return quad
@@ -47,7 +45,7 @@ metal_draw_triangle :: proc(
 	scale: linalg.Vector3f32,
 	texture: MetalTexture,
 ) {
-	model_mat := utils.get_model(position, rotation, angle, scale)
+	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.uniforms.model = model_mat
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.uniforms,
@@ -69,7 +67,7 @@ metal_draw_quad :: proc(
 	scale: linalg.Vector3f32,
 	texture: MetalTexture,
 ) {
-	model_mat := utils.get_model(position, rotation, angle, scale)
+	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.uniforms.model = model_mat
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.uniforms,

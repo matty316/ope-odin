@@ -1,4 +1,4 @@
-package utils
+package ope
 
 import "core:math/linalg"
 

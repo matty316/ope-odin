@@ -1,5 +1,5 @@
 #+build darwin
-package backends
+package ope
 
 import "base:runtime"
 import ns "core:sys/darwin/Foundation"
@@ -9,8 +9,6 @@ import "vendor:glfw"
 
 import "core:fmt"
 import "core:os"
-
-import utils "../utils"
 
 SHADER :: #load("../shaders/shader.metal", cstring)
 
@@ -24,7 +22,7 @@ MetalContext :: struct {
 	render_command_encoder: ^mtl.RenderCommandEncoder,
 	command_buffer:         ^mtl.CommandBuffer,
 	render_pass_desc:       ^mtl.RenderPassDescriptor,
-	camera:                 utils.Camera,
+	camera:                 Camera,
 	first_mouse:            bool,
 	last_x, last_y:         f32,
 	delta_time, last_time:  f32,
@@ -39,10 +37,10 @@ MetalUniforms :: struct {
 
 init_metal :: proc() -> bool {
 	mtl_context = {
-		camera      = utils.camera(),
+		camera      = camera(),
 		first_mouse = true,
-		last_x      = utils.SCREEN_WIDTH / 2,
-		last_y      = utils.SCREEN_HEIGHT / 2,
+		last_x      = SCREEN_WIDTH / 2,
+		last_y      = SCREEN_HEIGHT / 2,
 		delta_time  = 0,
 	}
 	mtl_context.device = mtl.CreateSystemDefaultDevice()
@@ -53,8 +51,8 @@ init_metal :: proc() -> bool {
 
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
 	mtl_context.window = glfw.CreateWindow(
-		utils.SCREEN_WIDTH,
-		utils.SCREEN_HEIGHT,
+		SCREEN_WIDTH,
+		SCREEN_HEIGHT,
 		"OpeMetal",
 		nil,
 		nil,
@@ -97,16 +95,16 @@ init_metal :: proc() -> bool {
 
 	attr0 := vertex_desc->attributes()->object(0)
 	attr0->setFormat(.Float3)
-	attr0->setOffset(ns.UInteger(offset_of(utils.Vertex, pos)))
+	attr0->setOffset(ns.UInteger(offset_of(Vertex, pos)))
 	attr0->setBufferIndex(0)
 
 	attr1 := vertex_desc->attributes()->object(1)
 	attr1->setFormat(.Float2)
-	attr1->setOffset(ns.UInteger(offset_of(utils.Vertex, uv)))
+	attr1->setOffset(ns.UInteger(offset_of(Vertex, uv)))
 	attr1->setBufferIndex(0)
 
 	layout0 := vertex_desc->layouts()->object(0)
-	layout0->setStride(size_of(utils.Vertex))
+	layout0->setStride(size_of(Vertex))
 	layout0->setStepFunction(.PerVertex)
 
 	render_pipeline_desc->setVertexDescriptor(vertex_desc)
@@ -153,8 +151,8 @@ metal_begin_drawing :: proc() {
 
 	mtl_context.render_command_encoder->setRenderPipelineState(mtl_context.pipeline)
 
-	proj := utils.get_proj(mtl_context.window)
-	view := utils.get_view(&mtl_context.camera)
+	proj := get_proj(mtl_context.window)
+	view := get_view(&mtl_context.camera)
 
 	mtl_context.uniforms.vp = proj * view
 }
@@ -176,13 +174,13 @@ metal_process_inputs :: proc(window: glfw.WindowHandle) {
 		glfw.SetWindowShouldClose(window, true)
 	}
 
-	movement: utils.Movement
+	movement: Movement
 	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
 	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
 	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
-	utils.process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
+	process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
 }
 
 mtl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
@@ -202,5 +200,5 @@ mtl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) 
 	mtl_context.last_x = xpos
 	mtl_context.last_y = ypos
 
-	utils.process_mouse(&mtl_context.camera, xoffset, yoffset)
+	process_mouse(&mtl_context.camera, xoffset, yoffset)
 }

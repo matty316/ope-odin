@@ -1,4 +1,4 @@
-package backends
+package ope
 
 import "vendor:glfw"
 import vk "vendor:vulkan"
@@ -9,8 +9,6 @@ import "core:log"
 import "core:os"
 import "core:slice"
 import "core:strings"
-
-import utils "../utils"
 
 ENABLE_VALIDATION_LAYERS :: #config(ENABLE_VALIDATION_LAYERS, ODIN_DEBUG)
 
@@ -76,8 +74,8 @@ init_vulkan :: proc() -> bool {
 	glfw.WindowHint(glfw.RESIZABLE, glfw.TRUE)
 
 	vk_context.window = glfw.CreateWindow(
-		utils.SCREEN_WIDTH,
-		utils.SCREEN_HEIGHT,
+		SCREEN_WIDTH,
+		SCREEN_HEIGHT,
 		"OpeVulkan",
 		nil,
 		nil,

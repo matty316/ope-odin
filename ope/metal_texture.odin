@@ -1,5 +1,5 @@
 #+build darwin
-package backends
+package ope
 
 import stb "vendor:stb/image"
 

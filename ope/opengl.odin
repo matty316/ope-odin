@@ -1,4 +1,4 @@
-package backends
+package ope
 
 import "base:runtime"
 import "core:fmt"
@@ -7,12 +7,10 @@ import "core:os"
 import gl "vendor:OpenGL"
 import "vendor:glfw"
 
-import utils "../utils"
-
 OpenGLContext :: struct {
 	window:                glfw.WindowHandle,
 	shader_program:        u32,
-	camera:                utils.Camera,
+	camera:                Camera,
 	first_mouse:           bool,
 	last_x, last_y:        f32,
 	delta_time, last_time: f32,
@@ -24,10 +22,10 @@ init_opengl :: proc() -> bool {
 	glfw.Init()
 
 	gl_context = {
-		camera      = utils.camera(),
+		camera      = camera(),
 		first_mouse = true,
-		last_x      = utils.SCREEN_WIDTH / 2,
-		last_y      = utils.SCREEN_HEIGHT / 2,
+		last_x      = SCREEN_WIDTH / 2,
+		last_y      = SCREEN_HEIGHT / 2,
 		delta_time  = 0,
 		last_time   = f32(glfw.GetTime()),
 	}
@@ -37,8 +35,8 @@ init_opengl :: proc() -> bool {
 	glfw.WindowHint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
 
 	gl_context.window = glfw.CreateWindow(
-		utils.SCREEN_WIDTH,
-		utils.SCREEN_HEIGHT,
+		SCREEN_WIDTH,
+		SCREEN_HEIGHT,
 		"OpeGL",
 		nil,
 		nil,
@@ -67,13 +65,13 @@ opengl_process_inputs :: proc(window: glfw.WindowHandle) {
 		glfw.SetWindowShouldClose(window, true)
 	}
 
-	movement: utils.Movement
+	movement: Movement
 	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
 	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
 	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
-	utils.process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
+	process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
 }
 
 framebuffer_callback :: proc "c" (window: glfw.WindowHandle, w, h: i32) {
@@ -96,7 +94,7 @@ opengl_begin_drawing :: proc() {
 
 	gl.UseProgram(gl_context.shader_program)
 
-	view := utils.get_view(&gl_context.camera)
+	view := get_view(&gl_context.camera)
 	w, h := glfw.GetFramebufferSize(gl_context.window)
 	gl.Viewport(0, 0, w, h)
 	proj := linalg.matrix4_perspective_f32(linalg.to_radians(f32(45)), f32(w) / f32(h), 0.1, 100)
@@ -149,5 +147,5 @@ gl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
 	gl_context.last_x = xpos
 	gl_context.last_y = ypos
 
-	utils.process_mouse(&gl_context.camera, xoffset, yoffset)
+	process_mouse(&gl_context.camera, xoffset, yoffset)
 }
