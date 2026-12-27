@@ -138,7 +138,14 @@ process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
-	process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+		process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
+	case .Vulkan:
+		break
+	case .Metal:
+		process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
+	}
 }
 
 mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
@@ -146,17 +153,34 @@ mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
 	xpos := f32(xposIn)
 	ypos := f32(yposIn)
 
-	if gl_context.first_mouse {
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+		if gl_context.first_mouse {
+			gl_context.last_x = xpos
+			gl_context.last_y = ypos
+			gl_context.first_mouse = false
+		}
+
+		xoffset := xpos - gl_context.last_x
+		yoffset := ypos - gl_context.last_y
+
 		gl_context.last_x = xpos
 		gl_context.last_y = ypos
-		gl_context.first_mouse = false
+		process_mouse(&gl_context.camera, xoffset, yoffset)
+	case .Vulkan:
+		break
+	case .Metal:
+		if mtl_context.first_mouse {
+			mtl_context.last_x = xpos
+			mtl_context.last_y = ypos
+			mtl_context.first_mouse = false
+		}
+
+		xoffset := xpos - mtl_context.last_x
+		yoffset := ypos - mtl_context.last_y
+
+		mtl_context.last_x = xpos
+		mtl_context.last_y = ypos
+		process_mouse(&mtl_context.camera, xoffset, yoffset)
 	}
-
-	xoffset := xpos - gl_context.last_x
-	yoffset := ypos - gl_context.last_y
-
-	gl_context.last_x = xpos
-	gl_context.last_y = ypos
-
-	process_mouse(&gl_context.camera, xoffset, yoffset)
 }

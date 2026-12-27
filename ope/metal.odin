@@ -79,7 +79,7 @@ init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 	assert(mtl_context.window != nil)
 
 	w, h := glfw.GetFramebufferSize(mtl_context.window)
-	glfw.SetCursorPosCallback(mtl_context.window, mtl_mouse_callback)
+	glfw.SetCursorPosCallback(mtl_context.window, mouse_callback)
 	glfw.SetInputMode(mtl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
 
 	metal_window := glfw.GetCocoaWindow(mtl_context.window)
@@ -195,7 +195,7 @@ metal_begin_drawing :: proc() {
 	mtl_context.delta_time = current_time - mtl_context.last_time
 	mtl_context.last_time = current_time
 
-	metal_process_inputs(mtl_context.window)
+	process_inputs(mtl_context.window)
 	mtl_context.metal_drawable = mtl_context.metal_layer->nextDrawable()
 
 	mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
@@ -255,24 +255,4 @@ metal_end_drawing :: proc() {
 	mtl_context.render_pass_desc->release()
 
 	glfw.PollEvents()
-}
-
-mtl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
-	context = runtime.default_context()
-	xpos := f32(xposIn)
-	ypos := f32(yposIn)
-
-	if mtl_context.first_mouse {
-		mtl_context.last_x = xpos
-		mtl_context.last_y = ypos
-		mtl_context.first_mouse = false
-	}
-
-	xoffset := xpos - mtl_context.last_x
-	yoffset := ypos - mtl_context.last_y
-
-	mtl_context.last_x = xpos
-	mtl_context.last_y = ypos
-
-	process_mouse(&mtl_context.camera, xoffset, yoffset)
 }
