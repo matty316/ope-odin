@@ -5,6 +5,7 @@ import "../backends"
 when ODIN_OS == .Darwin {
 	Texture :: union {
 		backends.MetalTexture,
+		backends.OpenGLTexture,
 	}
 } else {
 	Texture :: union {
