@@ -158,7 +158,7 @@ draw_shape :: proc(
 					rotation,
 					angle_radians,
 					scale,
-					texture.(MetalTexture),
+					diffuse.(MetalTexture),
 					color,
 					tiling,
 				)
@@ -170,7 +170,7 @@ draw_shape :: proc(
 					rotation,
 					angle_radians,
 					scale,
-					texture.(MetalTexture),
+					diffuse.(MetalTexture),
 					color,
 					tiling,
 				)
@@ -182,7 +182,7 @@ draw_shape :: proc(
 					rotation,
 					angle_radians,
 					scale,
-					texture.(MetalTexture),
+					diffuse.(MetalTexture),
 					color,
 					tiling,
 				)
