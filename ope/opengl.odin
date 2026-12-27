@@ -38,7 +38,6 @@ init_opengl :: proc() -> bool {
 	assert(gl_context.window != nil)
 
 	glfw.MakeContextCurrent(gl_context.window)
-	glfw.SetFramebufferSizeCallback(gl_context.window, framebuffer_callback)
 	glfw.SetCursorPosCallback(gl_context.window, gl_mouse_callback)
 
 	glfw.SetInputMode(gl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
@@ -52,6 +51,9 @@ init_opengl :: proc() -> bool {
 	assert(program_ok)
 
 	gl.Enable(gl.DEPTH_TEST)
+
+	gl.Enable(gl.CULL_FACE)
+	gl.CullFace(gl.BACK)
 
 	return true
 }
@@ -68,10 +70,6 @@ opengl_process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
 	process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
-}
-
-framebuffer_callback :: proc "c" (window: glfw.WindowHandle, w, h: i32) {
-	gl.Viewport(0, 0, w, h)
 }
 
 opengl_window_should_close :: proc() -> bool {
@@ -92,6 +90,7 @@ opengl_begin_drawing :: proc() {
 
 	view := get_view(&gl_context.camera)
 	w, h := glfw.GetFramebufferSize(gl_context.window)
+	if w <= 0 || h <= 0 do return
 	gl.Viewport(0, 0, w, h)
 	proj := linalg.matrix4_perspective_f32(linalg.to_radians(f32(45)), f32(w) / f32(h), 0.1, 100)
 
