@@ -77,10 +77,24 @@ draw_shape :: proc(
 		switch s in shape {
 		case Triangle:
 			triangle: backends.OpenGLTriangle = s.(backends.OpenGLTriangle)
-			backends.opengl_draw_triangle(&triangle, position, rotation, angle_radians, scale)
+			backends.opengl_draw_triangle(
+				&triangle,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				texture.(backends.OpenGLTexture),
+			)
 		case Quad:
 			quad: backends.OpenGLQuad = s.(backends.OpenGLQuad)
-			backends.opengl_draw_quad(&quad, position, rotation, angle_radians, scale)
+			backends.opengl_draw_quad(
+				&quad,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				texture.(backends.OpenGLTexture),
+			)
 		case Cube:
 			break
 		}

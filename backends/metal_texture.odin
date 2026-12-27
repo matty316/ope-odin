@@ -11,10 +11,7 @@ MetalTexture :: struct {
 }
 
 mtl_load_texture :: proc(path: cstring) -> MetalTexture {
-	stb.set_flip_vertically_on_load(1)
-	w, h: i32
-	pixels := stb.load(path, &w, &h, nil, 4)
-	assert(pixels != nil)
+	w, h, pixels := load_image(path)
 
 	texture_desc := mtl.TextureDescriptor.alloc()->init()
 	texture_desc->setPixelFormat(.RGBA8Unorm)

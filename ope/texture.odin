@@ -1,20 +1,21 @@
 package ope
 
 import "../backends"
-import "vendor:stb/image"
 
 when ODIN_OS == .Darwin {
 	Texture :: union {
 		backends.MetalTexture,
 	}
 } else {
-	Texture :: union {}
+	Texture :: union {
+		backends.OpenGLTexture,
+	}
 }
 
 load_texture :: proc(path: cstring) -> Texture {
 	switch ope_context.backend {
 	case .OpenGL:
-		break
+		return backends.gl_load_texture(path)
 	case .Vulkan:
 		break
 	case .Metal:
