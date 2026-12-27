@@ -1,13 +1,83 @@
 #version 460 core
 
-out vec4 FragColor;
+#define MAX_POINT_LIGHTS 4
 
-in vec2 uv;
+struct DirLight {
+  vec3 direction;
+  vec3 ambient;
+  vec3 diffuse;
+  vec3 specular;
+};
 
-uniform sampler2D textureSampler;
+struct PointLight {
+  vec3 position;
+  vec3 ambient;
+  vec3 diffuse;
+  vec3 specular;
+  vec3 attenuation;
+};
+
+layout(location = 0) out vec4 FragColor;
+
+layout(location = 0) in vec3 frag_pos;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in vec2 uv;
+
+layout(binding = 0) uniform sampler2D diffuseSampler;
+layout(binding = 1) uniform sampler2D specularSampler;
+
+uniform vec3 view_pos;
 uniform vec4 color;
 uniform float tiling;
+uniform float shininess;
+uniform DirLight dirLight;
+uniform PointLight pointLights[MAX_POINT_LIGHTS];
+uniform int numOfPointLights;
+
+vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir);
+vec3 calcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir);
 
 void main() {
-  FragColor = texture(textureSampler, uv * tiling) * color;
+  vec3 norm = normalize(normal);
+  vec3 viewDir = normalize(view_pos - frag_pos);
+
+  vec3 result = calcDirLight(dirLight, norm, viewDir);
+  for (int i = 0; i < min(numOfPointLights, 4); i++)
+    result += calcPointLight(pointLights[i], norm, frag_pos, viewDir);
+  FragColor = vec4(result, 1.0) * color;
+}
+
+vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir) {
+  vec3 lightDir = normalize(-light.direction);
+  // diffuse shading
+  float diff = max(dot(normal, lightDir), 0.0);
+  // specular shading
+  vec3 halfwayDir = normalize(lightDir + viewDir);
+  float spec = pow(max(dot(normal, halfwayDir), 0.0), shininess);
+  // combine results
+  vec3 ambient = light.ambient * vec3(texture(diffuseSampler, uv * tiling));
+  vec3 diffuse = light.diffuse * diff * vec3(texture(diffuseSampler, uv * tiling));
+  vec3 specular = light.specular * spec * vec3(texture(specularSampler, uv * tiling));
+  return (ambient + diffuse + specular);
+}
+
+vec3 calcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir) {
+  vec3 lightDir = normalize(light.position - fragPos);
+  // diffuse shading
+  float diff = max(dot(normal, lightDir), 0.0);
+  // specular shading
+  vec3 halfwayDir = normalize(lightDir + viewDir);
+  float spec = pow(max(dot(normal, halfwayDir), 0.0), shininess);
+  // attenuation
+  float distance = length(light.position - fragPos);
+  float attenuation = 1.0 / (light.attenuation.x + light.attenuation.y * distance +
+        light.attenuation.z * (distance * distance));
+  // combine results
+  vec3 ambient = light.ambient * vec3(texture(diffuseSampler, uv * tiling));
+  vec3 diffuse = light.diffuse * diff * vec3(texture(diffuseSampler, uv * tiling));
+  vec3 specular = light.specular * spec * vec3(texture(specularSampler, uv * tiling));
+  ambient *= attenuation;
+  diffuse *= attenuation;
+  specular *= attenuation;
+  return (ambient + diffuse + specular);
 }

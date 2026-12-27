@@ -91,9 +91,11 @@ draw_shape :: proc(
 	rotation: [3]f32 = {1, 1, 1},
 	angle: f32 = 0,
 	scale: [3]f32 = {1, 1, 1},
-	texture: Texture = ope_context.white_texture,
+	diffuse: Texture = ope_context.white_texture,
+	specular: Texture = ope_context.black_texture,
 	color: Color = WHITE,
 	tiling: f32 = 1,
+	shininess: f32 = 16,
 ) {
 	angle_radians := linalg.to_radians(angle)
 
@@ -108,9 +110,11 @@ draw_shape :: proc(
 				rotation,
 				angle_radians,
 				scale,
-				texture.(OpenGLTexture),
+				diffuse.(OpenGLTexture),
+				specular.(OpenGLTexture),
 				color,
 				tiling,
+				shininess,
 			)
 		case Quad:
 			quad: OpenGLQuad = s.(OpenGLQuad)
@@ -120,9 +124,11 @@ draw_shape :: proc(
 				rotation,
 				angle_radians,
 				scale,
-				texture.(OpenGLTexture),
+				diffuse.(OpenGLTexture),
+				specular.(OpenGLTexture),
 				color,
 				tiling,
+				shininess,
 			)
 		case Cube:
 			cube: OpenGLCube = s.(OpenGLCube)
@@ -132,9 +138,11 @@ draw_shape :: proc(
 				rotation,
 				angle_radians,
 				scale,
-				texture.(OpenGLTexture),
+				diffuse.(OpenGLTexture),
+				specular.(OpenGLTexture),
 				color,
 				tiling,
+				shininess,
 			)
 		}
 	case .Vulkan:

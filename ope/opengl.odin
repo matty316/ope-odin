@@ -50,6 +50,8 @@ init_opengl :: proc() -> bool {
 	gl_context.shader_program, program_ok = gl.load_shaders_source(vertex_shader, fragment_shader)
 	assert(program_ok)
 
+	gl.UseProgram(gl_context.shader_program)
+
 	gl.Enable(gl.DEPTH_TEST)
 
 	gl.Enable(gl.CULL_FACE)
@@ -97,6 +99,8 @@ opengl_begin_drawing :: proc() {
 	vp := proj * view
 
 	set_mat4(gl_context.shader_program, "vp", &vp)
+
+	set_vec3(gl_context.shader_program, "view_pos", gl_context.camera.position)
 }
 
 opengl_end_drawing :: proc() {

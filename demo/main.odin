@@ -7,13 +7,23 @@ main :: proc() {
 
 	shape := ope.create_cube()
 	floor := ope.create_quad()
-	texture := ope.load_texture("../textures/container.jpg")
-	floor_tex := ope.load_texture("../textures/brick.png")
+	diffuse := ope.load_texture("../textures/container2.png")
+	specular := ope.load_texture("../textures/container2_specular.png")
+	floor_diff := ope.load_texture("../textures/Mosaic_BaseColor.png")
+	floor_spec := ope.load_texture("../textures/Mosaic_Metallic.png")
+
+	ope.add_dir_light()
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
 
-		ope.draw_shape(&shape, position = {0, 0, -3}, scale = 1, texture = texture)
+		ope.draw_shape(
+			&shape,
+			position = {0, 0, -3},
+			scale = 1,
+			diffuse = diffuse,
+			specular = specular,
+		)
 		ope.draw_shape(&shape, position = {5, 0, -3}, scale = 1, color = ope.RED)
 
 		ope.draw_shape(
@@ -22,7 +32,8 @@ main :: proc() {
 			rotation = {1, 0, 0},
 			angle = 90,
 			scale = 100,
-			texture = floor_tex,
+			diffuse = floor_diff,
+			specular = floor_spec,
 			tiling = 32,
 		)
 
