@@ -3,7 +3,7 @@ package demo
 import "../ope"
 
 main :: proc() {
-	ope.init(.OpenGL3)
+	ope.init(.OpenGL3) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape := ope.create_cube()
 	floor := ope.create_quad()
