@@ -27,6 +27,8 @@ MetalContext :: struct {
 	last_x, last_y:         f32,
 	delta_time, last_time:  f32,
 	vertex_uniforms:        MetalVertexUniforms,
+	depth_texture:          ^mtl.Texture,
+	depth_stencil_state:    ^mtl.DepthStencilState,
 }
 
 mtl_context: MetalContext
@@ -109,6 +111,18 @@ init_metal :: proc() -> bool {
 
 	pixel_format := mtl_context.metal_layer->pixelFormat()
 	render_pipeline_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
+
+	depth_desc := mtl.DepthStencilDescriptor.alloc()->init()
+
+	depth_desc->setDepthCompareFunction(.Less)
+	depth_desc->setDepthWriteEnabled(true)
+
+	mtl_context.depth_stencil_state = mtl_context.device->newDepthStencilStateWithDescriptor(
+		depth_desc,
+	)
+
+	render_pipeline_desc->setDepthAttachmentPixelFormat(.Depth32Float)
+
 	pipeline_err: ^ns.Error
 	mtl_context.pipeline, pipeline_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
 		render_pipeline_desc,
@@ -143,9 +157,33 @@ metal_begin_drawing :: proc() {
 	color_desc->setClearColor(mtl.ClearColor{0.2, 0.3, 0.3, 1.0})
 	color_desc->setStoreAction(.Store)
 
+	w, h := glfw.GetFramebufferSize(mtl_context.window)
+	if mtl_context.depth_texture == nil ||
+	   mtl_context.depth_texture->width() != ns.UInteger(w) ||
+	   mtl_context.depth_texture->height() != ns.UInteger(h) {
+		if mtl_context.depth_texture != nil {mtl_context.depth_texture->release()}
+		mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(w), ns.Float(h)})
+		td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+			.Depth32Float,
+			ns.UInteger(w),
+			ns.UInteger(h),
+			false,
+		)
+		td->setUsage({.RenderTarget}); td->setStorageMode(.Private)
+		mtl_context.depth_texture = mtl_context.device->newTextureWithDescriptor(td); td->release()
+	}
+
+	da := mtl_context.render_pass_desc->depthAttachment()
+	da->setTexture(mtl_context.depth_texture)
+	da->setLoadAction(.Clear)
+	da->setClearDepth(1.0)
+	da->setStoreAction(.DontCare)
+
 	mtl_context.render_command_encoder = mtl_context.command_buffer->renderCommandEncoderWithDescriptor(
 		mtl_context.render_pass_desc,
 	)
+
+	mtl_context.render_command_encoder->setDepthStencilState(mtl_context.depth_stencil_state)
 
 	mtl_context.render_command_encoder->setRenderPipelineState(mtl_context.pipeline)
 

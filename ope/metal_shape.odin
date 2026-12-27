@@ -13,6 +13,11 @@ MetalQuad :: struct {
 	index_buffer:  ^mtl.Buffer,
 }
 
+MetalCube :: struct {
+	vertex_buffer: ^mtl.Buffer,
+	index_buffer:  ^mtl.Buffer,
+}
+
 metal_init_triangle :: proc() -> MetalTriangle {
 	triangle: MetalTriangle
 
@@ -35,6 +40,21 @@ metal_init_quad :: proc() -> MetalQuad {
 		{.StorageModeManaged},
 	)
 	return quad
+}
+
+metal_init_cube :: proc() -> MetalCube {
+	cube: MetalCube
+
+	cube.vertex_buffer = mtl_context.device->newBufferWithSlice(
+		cube_vertices[:],
+		{.StorageModeManaged},
+	)
+	cube.index_buffer = mtl_context.device->newBufferWithSlice(
+		cube_indices[:],
+		{.StorageModeManaged},
+	)
+
+	return cube
 }
 
 metal_draw_triangle :: proc(
@@ -95,6 +115,45 @@ metal_draw_quad :: proc(
 		6,
 		.UInt32,
 		quad.index_buffer,
+		0,
+	)
+}
+
+metal_draw_cube :: proc(
+	cube: ^MetalCube,
+	position: linalg.Vector3f32,
+	rotation: linalg.Vector3f32,
+	angle: f32,
+	scale: linalg.Vector3f32,
+	texture: MetalTexture,
+	color: Color,
+) {
+	model_mat := get_model(position, rotation, angle, scale)
+	mtl_context.vertex_uniforms.model = model_mat
+	mtl_context.render_command_encoder->setVertexBytes(
+		&mtl_context.vertex_uniforms,
+		size_of(MetalVertexUniforms),
+		1,
+	)
+
+	fragment_uniforms := MetalFragmentUniforms {
+		color = color,
+	}
+
+	mtl_context.render_command_encoder->setFragmentBytes(
+		&fragment_uniforms,
+		size_of(MetalFragmentUniforms),
+		1,
+	)
+
+	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
+
+	mtl_context.render_command_encoder->setVertexBuffer(cube.vertex_buffer, 0, 0)
+	mtl_context.render_command_encoder->drawIndexedPrimitives(
+		.Triangle,
+		36,
+		.UInt32,
+		cube.index_buffer,
 		0,
 	)
 }
