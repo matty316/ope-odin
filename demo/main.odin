@@ -5,7 +5,7 @@ import "../ope"
 main :: proc() {
 	ope.init()
 
-	shape := ope.create_quad()
+	shape := ope.create_cube()
 	texture := ope.load_texture("../textures/container.jpg")
 
 	for !ope.window_should_close() {

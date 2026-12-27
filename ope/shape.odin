@@ -29,7 +29,9 @@ when ODIN_OS == .Darwin {
 	}
 }
 
-Cube :: union {}
+Cube :: union {
+	OpenGLCube,
+}
 
 create_triangle :: proc() -> Shape {
 	triangle: Triangle
@@ -59,6 +61,21 @@ create_quad :: proc() -> Shape {
 		}
 	}
 	return quad
+}
+
+create_cube :: proc() -> Shape {
+	cube: Cube
+	switch ope_context.backend {
+	case .OpenGL:
+		cube = opengl_init_cube()
+	case .Vulkan:
+		break
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			cube = metal_init_cube()
+		}
+	}
+	return cube
 }
 
 draw_shape :: proc(
@@ -98,7 +115,16 @@ draw_shape :: proc(
 				color,
 			)
 		case Cube:
-			break
+			cube: OpenGLCube = s.(OpenGLCube)
+			opengl_draw_cube(
+				&cube,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				texture.(OpenGLTexture),
+				color,
+			)
 		}
 	case .Vulkan:
 		break

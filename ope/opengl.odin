@@ -51,6 +51,8 @@ init_opengl :: proc() -> bool {
 	gl_context.shader_program, program_ok = gl.load_shaders_source(vertex_shader, fragment_shader)
 	assert(program_ok)
 
+	gl.Enable(gl.DEPTH_TEST)
+
 	return true
 }
 
@@ -84,7 +86,7 @@ opengl_begin_drawing :: proc() {
 	opengl_process_inputs(gl_context.window)
 
 	gl.ClearColor(0.2, 0.3, 0.3, 1.0)
-	gl.Clear(gl.COLOR_BUFFER_BIT)
+	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
 	gl.UseProgram(gl_context.shader_program)
 
