@@ -110,6 +110,7 @@ draw_shape :: proc(
 				scale,
 				texture.(OpenGLTexture),
 				color,
+				tiling,
 			)
 		case Quad:
 			quad: OpenGLQuad = s.(OpenGLQuad)
@@ -121,6 +122,7 @@ draw_shape :: proc(
 				scale,
 				texture.(OpenGLTexture),
 				color,
+				tiling,
 			)
 		case Cube:
 			cube: OpenGLCube = s.(OpenGLCube)
@@ -132,6 +134,7 @@ draw_shape :: proc(
 				scale,
 				texture.(OpenGLTexture),
 				color,
+				tiling,
 			)
 		}
 	case .Vulkan:

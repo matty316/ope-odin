@@ -108,11 +108,13 @@ opengl_draw_triangle :: proc(
 	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	set_vec4(gl_context.shader_program, "color", color)
+	set_float(gl_context.shader_program, "tiling", tiling)
 
 	gl.BindTextureUnit(0, texture.id)
 
@@ -128,11 +130,13 @@ opengl_draw_quad :: proc(
 	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	set_vec4(gl_context.shader_program, "color", color)
+	set_float(gl_context.shader_program, "tiling", tiling)
 
 	gl.BindTextureUnit(0, texture.id)
 
@@ -148,11 +152,13 @@ opengl_draw_cube :: proc(
 	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
 	set_vec4(gl_context.shader_program, "color", color)
+	set_float(gl_context.shader_program, "tiling", tiling)
 
 	gl.BindTextureUnit(0, texture.id)
 
