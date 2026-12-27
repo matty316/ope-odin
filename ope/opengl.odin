@@ -14,6 +14,7 @@ OpenGLContext :: struct {
 	first_mouse:           bool,
 	last_x, last_y:        f32,
 	delta_time, last_time: f32,
+	num_of_point_lights:   i32,
 }
 
 gl_context: OpenGLContext
@@ -101,6 +102,7 @@ opengl_begin_drawing :: proc() {
 	set_mat4(gl_context.shader_program, "vp", &vp)
 
 	set_vec3(gl_context.shader_program, "view_pos", gl_context.camera.position)
+	set_int(gl_context.shader_program, "numOfPointLights", gl_context.num_of_point_lights)
 }
 
 opengl_end_drawing :: proc() {

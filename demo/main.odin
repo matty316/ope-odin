@@ -12,7 +12,9 @@ main :: proc() {
 	floor_diff := ope.load_texture("../textures/Mosaic_BaseColor.png")
 	floor_spec := ope.load_texture("../textures/Mosaic_Metallic.png")
 
-	ope.add_dir_light()
+	//ope.add_dir_light()
+	ope.add_point_light({0, 2, 0})
+	ope.add_point_light({20, 2, 0})
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
@@ -30,7 +32,7 @@ main :: proc() {
 			&floor,
 			position = {0, -0.5, 0},
 			rotation = {1, 0, 0},
-			angle = 90,
+			angle = -90,
 			scale = 100,
 			diffuse = floor_diff,
 			specular = floor_spec,

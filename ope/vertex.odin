@@ -21,8 +21,8 @@ quad_vertices : []Vertex = {
 }
 
 quad_indices : []u32 = {
-	0, 1, 2,
-	2, 1, 3
+	0, 2, 1,
+	1, 2, 3
 }
 
 cube_vertices := []Vertex{

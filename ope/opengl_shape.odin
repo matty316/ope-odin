@@ -121,6 +121,9 @@ opengl_draw_triangle :: proc(
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
+	normal_mat := linalg.matrix4_inverse_transpose_f32(model_mat)
+	set_mat4(gl_context.shader_program, "normal_mat", &normal_mat)
+
 	set_vec4(gl_context.shader_program, "color", color)
 	set_float(gl_context.shader_program, "tiling", tiling)
 	set_float(gl_context.shader_program, "shininess", shininess)
@@ -147,6 +150,9 @@ opengl_draw_quad :: proc(
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
 
+	normal_mat := linalg.matrix4_inverse_transpose_f32(model_mat)
+	set_mat4(gl_context.shader_program, "normal_mat", &normal_mat)
+
 	set_vec4(gl_context.shader_program, "color", color)
 	set_float(gl_context.shader_program, "tiling", tiling)
 	set_float(gl_context.shader_program, "shininess", shininess)
@@ -172,6 +178,9 @@ opengl_draw_cube :: proc(
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
+
+	normal_mat := linalg.matrix4_inverse_transpose_f32(model_mat)
+	set_mat4(gl_context.shader_program, "normal_mat", &normal_mat)
 
 	set_vec4(gl_context.shader_program, "color", color)
 	set_float(gl_context.shader_program, "tiling", tiling)
