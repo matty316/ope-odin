@@ -19,10 +19,9 @@ gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 
-	gl.TexStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
-	gl.TexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
 
-	gl.GenerateMipmap(texture.id)
+	gl.GenerateMipmap(gl.TEXTURE_2D)
 
 	stb.image_free(pixels)
 
