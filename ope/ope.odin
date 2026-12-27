@@ -20,15 +20,15 @@ OpeContext :: struct {
 
 ope_context: OpeContext
 
-init_auto :: proc() {
+init_auto :: proc(w, h: i32) {
 	when ODIN_OS == .Darwin {
-		init(.Metal)
+		init(.Metal, w, h)
 	} else {
-		init(.OpenGL)
+		init(.OpenGL, w, h)
 	}
 }
 
-init :: proc(backend: Backend) {
+init :: proc(backend: Backend, w, h: i32) {
 	ope_context = {
 		backend = backend,
 	}
@@ -37,18 +37,18 @@ init :: proc(backend: Backend) {
 	switch backend {
 	case .OpenGL:
 		when ODIN_OS != .Darwin {
-			ok = init_opengl()
+			ok = init_opengl(w, h)
 		} else {
 			fmt.println("ope, opengl 4.6 not supported on apple platforms. try .OpenGL3 or .Metal")
 			os.exit(1)
 		}
 	case .OpenGL3:
-		ok = init_opengl()
+		ok = init_opengl(w, h)
 	case .Vulkan:
-		ok = init_vulkan()
+		ok = init_vulkan(w, h)
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			ok = init_metal()
+			ok = init_metal(w, h)
 		} else {
 			fmt.println("ope, metal is only available on apple platforms")
 			os.exit(1)

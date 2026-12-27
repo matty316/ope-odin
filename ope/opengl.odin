@@ -22,14 +22,14 @@ OpenGLContext :: struct {
 
 gl_context: OpenGLContext
 
-init_opengl :: proc() -> bool {
+init_opengl :: proc(w, h: i32) -> bool {
 	glfw.Init()
 
 	gl_context = {
 		camera      = camera(),
 		first_mouse = true,
-		last_x      = SCREEN_WIDTH / 2,
-		last_y      = SCREEN_HEIGHT / 2,
+		last_x      = f32(w) / 2,
+		last_y      = f32(h) / 2,
 		delta_time  = 0,
 		last_time   = f32(glfw.GetTime()),
 	}
@@ -47,7 +47,7 @@ init_opengl :: proc() -> bool {
 		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
 	}
 
-	gl_context.window = glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeGL", nil, nil)
+	gl_context.window = glfw.CreateWindow(w, h, "OpeGL", nil, nil)
 	assert(gl_context.window != nil)
 
 	glfw.MakeContextCurrent(gl_context.window)

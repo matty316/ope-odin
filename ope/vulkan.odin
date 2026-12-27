@@ -64,7 +64,7 @@ DEVICE_EXTENSIONS := []cstring{vk.KHR_SWAPCHAIN_EXTENSION_NAME}
 
 vk_context: VulkanContext
 
-init_vulkan :: proc() -> bool {
+init_vulkan :: proc(w, h: i32) -> bool {
 	context.logger = log.create_console_logger()
 	vk_context.ctx = context
 
@@ -73,13 +73,7 @@ init_vulkan :: proc() -> bool {
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
 	glfw.WindowHint(glfw.RESIZABLE, glfw.TRUE)
 
-	vk_context.window = glfw.CreateWindow(
-		SCREEN_WIDTH,
-		SCREEN_HEIGHT,
-		"OpeVulkan",
-		nil,
-		nil,
-	)
+	vk_context.window = glfw.CreateWindow(w, h, "OpeVulkan", nil, nil)
 
 	glfw.SetFramebufferSizeCallback(vk_context.window, framebuffer_size_callback)
 

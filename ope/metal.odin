@@ -54,12 +54,12 @@ MetalFragmentUniforms :: struct {
 	num_of_point_lights: i32,
 }
 
-init_metal :: proc() -> bool {
+init_metal :: proc(w, h: i32) -> bool {
 	mtl_context = {
 		camera      = camera(),
 		first_mouse = true,
-		last_x      = SCREEN_WIDTH / 2,
-		last_y      = SCREEN_HEIGHT / 2,
+		last_x      = f32(w) / 2,
+		last_y      = f32(h) / 2,
 		delta_time  = 0,
 	}
 	mtl_context.device = mtl.CreateSystemDefaultDevice()
@@ -69,7 +69,7 @@ init_metal :: proc() -> bool {
 	mtl_context.last_time = f32(glfw.GetTime())
 
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
-	mtl_context.window = glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeMetal", nil, nil)
+	mtl_context.window = glfw.CreateWindow(w, h, "OpeMetal", nil, nil)
 	assert(mtl_context.window != nil)
 
 	w, h := glfw.GetFramebufferSize(mtl_context.window)
