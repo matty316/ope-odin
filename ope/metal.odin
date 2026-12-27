@@ -158,6 +158,7 @@ metal_begin_drawing :: proc() {
 	color_desc->setStoreAction(.Store)
 
 	w, h := glfw.GetFramebufferSize(mtl_context.window)
+	if w == 0 || h == 0 do return
 	if mtl_context.depth_texture == nil ||
 	   mtl_context.depth_texture->width() != ns.UInteger(w) ||
 	   mtl_context.depth_texture->height() != ns.UInteger(h) {
@@ -184,8 +185,9 @@ metal_begin_drawing :: proc() {
 	)
 
 	mtl_context.render_command_encoder->setDepthStencilState(mtl_context.depth_stencil_state)
-
 	mtl_context.render_command_encoder->setRenderPipelineState(mtl_context.pipeline)
+	mtl_context.render_command_encoder->setCullMode(.Back)
+	mtl_context.render_command_encoder->setFrontFacingWinding(.CounterClockwise)
 
 	proj := get_proj(mtl_context.window)
 	view := get_view(&mtl_context.camera)
