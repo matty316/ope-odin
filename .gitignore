@@ -5,3 +5,4 @@ debug_build-main_odin
 demo.bin
 demo/demo
 debug_build-package_demo
+debug_build-package_demo.dSYM/Contents/
