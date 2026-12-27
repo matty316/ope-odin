@@ -1,5 +1,6 @@
 package ope
 
+import "base:runtime"
 import "core:fmt"
 import "core:os"
 import "vendor:glfw"
@@ -124,4 +125,38 @@ cleanup :: proc() {
 			os.exit(1)
 		}
 	}
+}
+
+process_inputs :: proc(window: glfw.WindowHandle) {
+	if glfw.GetKey(window, glfw.KEY_ESCAPE) == glfw.PRESS {
+		glfw.SetWindowShouldClose(window, true)
+	}
+
+	movement: Movement
+	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
+	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
+	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
+	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
+
+	process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
+}
+
+mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
+	context = runtime.default_context()
+	xpos := f32(xposIn)
+	ypos := f32(yposIn)
+
+	if gl_context.first_mouse {
+		gl_context.last_x = xpos
+		gl_context.last_y = ypos
+		gl_context.first_mouse = false
+	}
+
+	xoffset := xpos - gl_context.last_x
+	yoffset := ypos - gl_context.last_y
+
+	gl_context.last_x = xpos
+	gl_context.last_y = ypos
+
+	process_mouse(&gl_context.camera, xoffset, yoffset)
 }

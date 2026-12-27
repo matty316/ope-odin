@@ -257,20 +257,6 @@ metal_end_drawing :: proc() {
 	glfw.PollEvents()
 }
 
-metal_process_inputs :: proc(window: glfw.WindowHandle) {
-	if glfw.GetKey(window, glfw.KEY_ESCAPE) == glfw.PRESS {
-		glfw.SetWindowShouldClose(window, true)
-	}
-
-	movement: Movement
-	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
-	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
-	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
-	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
-
-	process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
-}
-
 mtl_mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
 	context = runtime.default_context()
 	xpos := f32(xposIn)
