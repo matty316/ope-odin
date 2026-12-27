@@ -22,7 +22,7 @@ OpenGLContext :: struct {
 
 gl_context: OpenGLContext
 
-init_opengl :: proc(w, h: i32) -> bool {
+init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 	glfw.Init()
 
 	gl_context = {
@@ -47,7 +47,13 @@ init_opengl :: proc(w, h: i32) -> bool {
 		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
 	}
 
-	gl_context.window = glfw.CreateWindow(w, h, "OpeGL", nil, nil)
+	gl_context.window = glfw.CreateWindow(
+		w,
+		h,
+		"OpeGL",
+		fullscreen ? glfw.GetPrimaryMonitor() : nil,
+		nil,
+	)
 	assert(gl_context.window != nil)
 
 	glfw.MakeContextCurrent(gl_context.window)
