@@ -1,9 +1,13 @@
 #include <metal_stdlib>
 using namespace metal;
 
-struct Uniforms {
+struct VertexUniforms {
   float4x4 model;
   float4x4 vp;
+};
+
+struct FragmentUniforms {
+  float4 color;
 };
 
 struct VertexIn {
@@ -17,16 +21,18 @@ struct vertex_out {
 };
 
 vertex_out vertex vertex_main(VertexIn in [[stage_in]],
-                              constant Uniforms& uniforms [[buffer(1)]]) {
+                              constant VertexUniforms& uniforms [[buffer(1)]]) {
 	vertex_out out;
 	out.position = uniforms.vp * uniforms.model * float4(in.position, 1.0);
 	out.uv = in.uv;
 	return out;
 }
 
-float4 fragment fragment_main(vertex_out in [[stage_in]], texture2d<float> colorTexture [[texture(0)]]) {
+float4 fragment fragment_main(vertex_out in [[stage_in]],
+                              texture2d<float> colorTexture [[texture(0)]],
+                              constant FragmentUniforms& uniforms [[buffer(1)]]) {
   constexpr sampler textureSampler (mag_filter::linear,
                                     min_filter::linear);
   const float4 colorSample = colorTexture.sample(textureSampler, in.uv);
-	return colorSample;
+	return colorSample * uniforms.color;
 }

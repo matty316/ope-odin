@@ -140,6 +140,7 @@ draw_shape :: proc(
 					angle_radians,
 					scale,
 					texture.(MetalTexture),
+					color,
 				)
 			case Quad:
 				quad: MetalQuad = s.(MetalQuad)
@@ -150,6 +151,7 @@ draw_shape :: proc(
 					angle_radians,
 					scale,
 					texture.(MetalTexture),
+					color,
 				)
 			case Cube:
 				break
