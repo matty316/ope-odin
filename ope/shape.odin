@@ -68,16 +68,19 @@ draw_shape :: proc(
 	rotation: linalg.Vector3f32 = {1, 1, 1},
 	angle: f32 = 0,
 	scale: linalg.Vector3f32 = {1, 1, 1},
+	texture: Texture,
 ) {
+	angle_radians := linalg.to_radians(angle)
+
 	switch ope_context.backend {
 	case .OpenGL:
 		switch s in shape {
 		case Triangle:
 			triangle: backends.OpenGLTriangle = s.(backends.OpenGLTriangle)
-			backends.opengl_draw_triangle(&triangle, position, rotation, angle, scale)
+			backends.opengl_draw_triangle(&triangle, position, rotation, angle_radians, scale)
 		case Quad:
 			quad: backends.OpenGLQuad = s.(backends.OpenGLQuad)
-			backends.opengl_draw_quad(&quad, position, rotation, angle, scale)
+			backends.opengl_draw_quad(&quad, position, rotation, angle_radians, scale)
 		case Cube:
 			break
 		}
@@ -88,10 +91,24 @@ draw_shape :: proc(
 			switch s in shape {
 			case Triangle:
 				triangle: backends.MetalTriangle = s.(backends.MetalTriangle)
-				backends.metal_draw_triangle(&triangle, position, rotation, angle, scale)
+				backends.metal_draw_triangle(
+					&triangle,
+					position,
+					rotation,
+					angle_radians,
+					scale,
+					texture.(backends.MetalTexture),
+				)
 			case Quad:
 				quad: backends.MetalQuad = s.(backends.MetalQuad)
-				backends.metal_draw_quad(&quad, position, rotation, angle, scale)
+				backends.metal_draw_quad(
+					&quad,
+					position,
+					rotation,
+					angle_radians,
+					scale,
+					texture.(backends.MetalTexture),
+				)
 			case Cube:
 				break
 			}

@@ -97,8 +97,13 @@ init_metal :: proc() -> bool {
 
 	attr0 := vertex_desc->attributes()->object(0)
 	attr0->setFormat(.Float3)
-	attr0->setOffset(0)
+	attr0->setOffset(ns.UInteger(offset_of(utils.Vertex, pos)))
 	attr0->setBufferIndex(0)
+
+	attr1 := vertex_desc->attributes()->object(1)
+	attr1->setFormat(.Float2)
+	attr1->setOffset(ns.UInteger(offset_of(utils.Vertex, uv)))
+	attr1->setBufferIndex(0)
 
 	layout0 := vertex_desc->layouts()->object(0)
 	layout0->setStride(size_of(utils.Vertex))

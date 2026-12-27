@@ -27,7 +27,7 @@ Camera :: struct {
 }
 
 camera :: proc(
-	position: linalg.Vector3f32 = {0, PLAYER_HEIGHT, 3},
+	position: linalg.Vector3f32 = {0, 0, 3},
 	up: linalg.Vector3f32 = {0, 1, 0},
 ) -> Camera {
 	c := Camera {

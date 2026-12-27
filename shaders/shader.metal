@@ -6,18 +6,27 @@ struct Uniforms {
   float4x4 vp;
 };
 
-struct vertex_out {
-	float4 position [[position]];
+struct VertexIn {
+    float3 position [[attribute(0)]];
+    float2 uv       [[attribute(1)]];
 };
 
-vertex_out vertex vertex_main(uint vertex_id [[vertex_id]],
-                              device const packed_float3* positions [[buffer(0)]],
+struct vertex_out {
+	float4 position [[position]];
+	float2 uv;
+};
+
+vertex_out vertex vertex_main(VertexIn in [[stage_in]],
                               constant Uniforms& uniforms [[buffer(1)]]) {
-	vertex_out o;
-	o.position = uniforms.vp * uniforms.model * float4(positions[vertex_id], 1.0);
-	return o;
+	vertex_out out;
+	out.position = uniforms.vp * uniforms.model * float4(in.position, 1.0);
+	out.uv = in.uv;
+	return out;
 }
 
-half4 fragment fragment_main(vertex_out in [[stage_in]]) {
-	return half4(1.0, 0.5, 0.2, 1.0);
+float4 fragment fragment_main(vertex_out in [[stage_in]], texture2d<float> colorTexture [[texture(0)]]) {
+  constexpr sampler textureSampler (mag_filter::linear,
+                                    min_filter::linear);
+  const float4 colorSample = colorTexture.sample(textureSampler, in.uv);
+	return colorSample;
 }

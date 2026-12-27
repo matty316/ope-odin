@@ -45,8 +45,17 @@ metal_draw_triangle :: proc(
 	rotation: linalg.Vector3f32,
 	angle: f32,
 	scale: linalg.Vector3f32,
+	texture: MetalTexture,
 ) {
 	model_mat := utils.get_model(position, rotation, angle, scale)
+	mtl_context.uniforms.model = model_mat
+	mtl_context.render_command_encoder->setVertexBytes(
+		&mtl_context.uniforms,
+		size_of(MetalUniforms),
+		1,
+	)
+
+	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
 
 	mtl_context.render_command_encoder->setVertexBuffer(triangle.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawPrimitives(.Triangle, 0, 3)
@@ -58,15 +67,18 @@ metal_draw_quad :: proc(
 	rotation: linalg.Vector3f32,
 	angle: f32,
 	scale: linalg.Vector3f32,
+	texture: MetalTexture,
 ) {
 	model_mat := utils.get_model(position, rotation, angle, scale)
 	mtl_context.uniforms.model = model_mat
-
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.uniforms,
 		size_of(MetalUniforms),
 		1,
 	)
+
+	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
+
 	mtl_context.render_command_encoder->setVertexBuffer(quad.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(
 		.Triangle,
