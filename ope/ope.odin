@@ -15,6 +15,7 @@ OpeContext :: struct {
 	backend:       Backend,
 	white_texture: Texture,
 	black_texture: Texture,
+	floor:         Shape,
 }
 
 ope_context: OpeContext
@@ -57,6 +58,7 @@ init :: proc(backend: Backend) {
 
 	ope_context.white_texture = load_texture("../textures/white.png")
 	ope_context.black_texture = load_texture("../textures/black.png")
+	ope_context.floor = create_quad()
 }
 
 window_should_close :: proc() -> bool {

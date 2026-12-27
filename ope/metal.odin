@@ -32,6 +32,10 @@ MetalContext :: struct {
 	dirLight:               DirLight,
 	point_lights:           [MAX_POINT_LIGHTS]PointLight,
 	num_of_point_lights:    i32,
+	skybox_cube:            MetalCube,
+	skybox_texture:         MetalTexture,
+	skybox_pipeline:        ^mtl.RenderPipelineState,
+	skybox_depth_state:     ^mtl.DepthStencilState,
 }
 
 mtl_context: MetalContext
@@ -146,6 +150,32 @@ init_metal :: proc() -> bool {
 		os.exit(1)
 	}
 	assert(mtl_context.pipeline != nil)
+
+	// 1. Skybox Pipeline
+	sb_vert_func := library->newFunctionWithName(ns.AT("skybox_vertex"))
+	sb_frag_func := library->newFunctionWithName(ns.AT("skybox_fragment"))
+
+	sb_pipe_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	sb_pipe_desc->setLabel(ns.AT("OpeMetal Skybox Pipeline"))
+	sb_pipe_desc->setVertexFunction(sb_vert_func)
+	sb_pipe_desc->setFragmentFunction(sb_frag_func)
+	sb_pipe_desc->setVertexDescriptor(vertex_desc) // Reuses your existing Vertex layout!
+	sb_pipe_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
+	sb_pipe_desc->setDepthAttachmentPixelFormat(.Depth32Float)
+
+	sb_err: ^ns.Error
+	mtl_context.skybox_pipeline, sb_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		sb_pipe_desc,
+	)
+	assert(sb_err == nil && mtl_context.skybox_pipeline != nil)
+
+	// 2. Skybox Depth-Stencil State (LessEqual + Depth Write OFF)
+	sb_depth_desc := mtl.DepthStencilDescriptor.alloc()->init()
+	sb_depth_desc->setDepthCompareFunction(.LessEqual)
+	sb_depth_desc->setDepthWriteEnabled(false)
+	mtl_context.skybox_depth_state = mtl_context.device->newDepthStencilStateWithDescriptor(
+		sb_depth_desc,
+	)
 
 	return true
 }

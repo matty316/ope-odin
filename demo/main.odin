@@ -17,6 +17,17 @@ main :: proc() {
 	ope.add_point_light({0, 2, 0})
 	ope.add_point_light({20, 2, 0})
 
+	ope.create_skybox(
+		{
+			"../textures/skybox/right.jpg",
+			"../textures/skybox/left.jpg",
+			"../textures/skybox/top.jpg",
+			"../textures/skybox/bottom.jpg",
+			"../textures/skybox/front.jpg",
+			"../textures/skybox/back.jpg",
+		},
+	)
+
 	for !ope.window_should_close() {
 		ope.begin_drawing()
 
@@ -29,16 +40,9 @@ main :: proc() {
 		)
 		ope.draw_shape(&shape, position = {5, 0, -3}, scale = 1, color = ope.RED)
 
-		ope.draw_shape(
-			&floor,
-			position = {0, -0.5, 0},
-			rotation = {1, 0, 0},
-			angle = -90,
-			scale = 100,
-			diffuse = floor_diff,
-			specular = floor_spec,
-			tiling = 32,
-		)
+		ope.draw_floor(floor_diff, floor_spec)
+
+		ope.draw_skybox()
 
 		ope.end_drawing()
 	}

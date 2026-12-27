@@ -8,7 +8,7 @@ OpenGLTexture :: struct {
 }
 
 gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
-	w, h, pixels := load_image(path)
+	w, h, pixels := load_image(path, true)
 
 	texture: OpenGLTexture
 	gl.GenTextures(1, &texture.id)
@@ -29,7 +29,7 @@ gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
 }
 
 gl_load_texture_dsa :: proc(path: cstring) -> OpenGLTexture {
-	w, h, pixels := load_image(path)
+	w, h, pixels := load_image(path, true)
 
 	texture: OpenGLTexture
 	gl.CreateTextures(gl.TEXTURE_2D, 1, &texture.id)

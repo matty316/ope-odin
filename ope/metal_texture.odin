@@ -11,7 +11,7 @@ MetalTexture :: struct {
 }
 
 mtl_load_texture :: proc(path: cstring) -> MetalTexture {
-	w, h, pixels := load_image(path)
+	w, h, pixels := load_image(path, true)
 
 	texture_desc := mtl.TextureDescriptor.alloc()->init()
 	texture_desc->setPixelFormat(.RGBA8Unorm)
@@ -31,6 +31,55 @@ mtl_load_texture :: proc(path: cstring) -> MetalTexture {
 
 	texture_desc->release()
 	stb.image_free(pixels)
+
+	return MetalTexture{texture = texture}
+}
+
+mtl_load_cubemap :: proc(paths: [6]cstring) -> MetalTexture {
+	w, h, first_pixels := load_image(paths[0], false)
+
+	texture_desc := mtl.TextureDescriptor.alloc()->init()
+	texture_desc->setTextureType(.Cube)
+	texture_desc->setPixelFormat(.RGBA8Unorm)
+	texture_desc->setWidth(ns.UInteger(w))
+	texture_desc->setHeight(ns.UInteger(h))
+
+	texture := mtl_context.device->newTextureWithDescriptor(texture_desc)
+
+	region := mtl.Region {
+		origin = {0, 0, 0},
+		size   = {ns.UInteger(w), ns.UInteger(h), 1},
+	}
+
+	bytes_per_row := 4 * w
+	bytes_per_image := bytes_per_row * h
+
+	texture->replaceRegion(
+		region,
+		0,
+		0,
+		first_pixels,
+		ns.UInteger(bytes_per_row),
+		ns.UInteger(bytes_per_image),
+	)
+
+	stb.image_free(first_pixels)
+
+	for i in 1 ..< 6 {
+		path := paths[i]
+		width, height, data := load_image(path, false)
+		assert(width == w && height == h)
+
+		texture->replaceRegion(
+			region,
+			0,
+			ns.UInteger(i),
+			data,
+			ns.UInteger(bytes_per_row),
+			ns.UInteger(bytes_per_image),
+		)
+		stb.image_free(data)
+	}
 
 	return MetalTexture{texture = texture}
 }

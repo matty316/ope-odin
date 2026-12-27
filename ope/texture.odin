@@ -29,8 +29,23 @@ load_texture :: proc(path: cstring) -> Texture {
 	return {}
 }
 
-load_image :: proc(path: cstring) -> (i32, i32, [^]u8) {
-	stb.set_flip_vertically_on_load(1)
+load_cubemap :: proc(paths: [6]cstring) -> Texture {
+	switch ope_context.backend {
+	case .OpenGL:
+		break
+	case .OpenGL3:
+		break
+	case .Vulkan:
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			return mtl_load_cubemap(paths)
+		}
+	}
+	return {}
+}
+
+load_image :: proc(path: cstring, flip: bool) -> (i32, i32, [^]u8) {
+	stb.set_flip_vertically_on_load(flip ? 1 : 0)
 	w, h: i32
 	pixels := stb.load(path, &w, &h, nil, 4)
 	assert(pixels != nil)

@@ -139,3 +139,35 @@ float3 calcPointLight(PointLight light,
   specular *= attenuation;
   return ambient + diffuse + specular;
 }
+
+struct SkyboxVertexIn {
+    float3 pos [[attribute(0)]];
+};
+
+struct SkyboxVertexOut {
+    float4 position [[position]];
+    float3 tex_coord;
+};
+
+vertex SkyboxVertexOut skybox_vertex(
+    SkyboxVertexIn in [[stage_in]],
+    constant VertexUniforms &uniforms [[buffer(11)]]
+) {
+    SkyboxVertexOut out;
+    out.tex_coord = in.pos;
+    float4 pos = uniforms.vp * float4(in.pos, 1.0);
+    out.position = pos.xyww;
+    return out;
+}
+
+fragment float4 skybox_fragment(
+    SkyboxVertexOut in [[stage_in]],
+    texturecube<float> skybox [[texture(0)]]) {
+    constexpr sampler skybox_sampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear
+        );
+    float3 dir = float3(in.tex_coord.x, in.tex_coord.y, -in.tex_coord.z);
+    return skybox.sample(skybox_sampler, dir);
+}

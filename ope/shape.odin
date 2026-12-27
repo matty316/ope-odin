@@ -196,3 +196,42 @@ draw_shape :: proc(
 		}
 	}
 }
+
+draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, tiling: f32 = 32) {
+	draw_shape(
+		&ope_context.floor,
+		position = {0, -0.5, 0},
+		rotation = {1, 0, 0},
+		angle = -90,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+	)
+}
+
+create_skybox :: proc(paths: [6]cstring) {
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+		break
+	case .Vulkan:
+		break
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			mtl_create_skybox(paths)
+		}
+	}
+}
+
+draw_skybox :: proc() {
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+		break
+	case .Vulkan:
+		break
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			mtl_draw_skybox()
+		}
+	}
+}
