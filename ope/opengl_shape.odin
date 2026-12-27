@@ -102,10 +102,10 @@ create_buffers_with_indices :: proc(vertices: []Vertex, indices: []u32) -> u32 {
 
 opengl_draw_triangle :: proc(
 	triangle: ^OpenGLTriangle,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
 ) {
@@ -122,10 +122,10 @@ opengl_draw_triangle :: proc(
 
 opengl_draw_quad :: proc(
 	quad: ^OpenGLQuad,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
 ) {
@@ -142,10 +142,10 @@ opengl_draw_quad :: proc(
 
 opengl_draw_cube :: proc(
 	cube: ^OpenGLCube,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: OpenGLTexture,
 	color: Color,
 ) {

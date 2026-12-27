@@ -38,7 +38,8 @@ MetalVertexUniforms :: struct {
 }
 
 MetalFragmentUniforms :: struct {
-	color: Color,
+	color:  Color,
+	tiling: f32,
 }
 
 init_metal :: proc() -> bool {

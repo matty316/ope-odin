@@ -59,18 +59,30 @@ metal_init_cube :: proc() -> MetalCube {
 
 metal_draw_triangle :: proc(
 	triangle: ^MetalTriangle,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: MetalTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.vertex_uniforms,
 		size_of(MetalVertexUniforms),
+		1,
+	)
+
+	fragment_uniforms := MetalFragmentUniforms {
+		color  = color,
+		tiling = tiling,
+	}
+
+	mtl_context.render_command_encoder->setFragmentBytes(
+		&fragment_uniforms,
+		size_of(MetalFragmentUniforms),
 		1,
 	)
 
@@ -82,12 +94,13 @@ metal_draw_triangle :: proc(
 
 metal_draw_quad :: proc(
 	quad: ^MetalQuad,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: MetalTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
@@ -98,7 +111,8 @@ metal_draw_quad :: proc(
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		color = color,
+		color  = color,
+		tiling = tiling,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
@@ -121,12 +135,13 @@ metal_draw_quad :: proc(
 
 metal_draw_cube :: proc(
 	cube: ^MetalCube,
-	position: linalg.Vector3f32,
-	rotation: linalg.Vector3f32,
+	position: [3]f32,
+	rotation: [3]f32,
 	angle: f32,
-	scale: linalg.Vector3f32,
+	scale: [3]f32,
 	texture: MetalTexture,
 	color: Color,
+	tiling: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
@@ -137,7 +152,8 @@ metal_draw_cube :: proc(
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		color = color,
+		color  = color,
+		tiling = tiling,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(

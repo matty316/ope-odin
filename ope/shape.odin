@@ -87,12 +87,13 @@ create_cube :: proc() -> Shape {
 
 draw_shape :: proc(
 	shape: ^Shape,
-	position: linalg.Vector3f32 = {0, 0, 0},
-	rotation: linalg.Vector3f32 = {1, 1, 1},
+	position: [3]f32 = {0, 0, 0},
+	rotation: [3]f32 = {1, 1, 1},
 	angle: f32 = 0,
-	scale: linalg.Vector3f32 = {1, 1, 1},
+	scale: [3]f32 = {1, 1, 1},
 	texture: Texture = ope_context.white_texture,
 	color: Color = WHITE,
+	tiling: f32 = 1,
 ) {
 	angle_radians := linalg.to_radians(angle)
 
@@ -148,6 +149,7 @@ draw_shape :: proc(
 					scale,
 					texture.(MetalTexture),
 					color,
+					tiling,
 				)
 			case Quad:
 				quad: MetalQuad = s.(MetalQuad)
@@ -159,6 +161,7 @@ draw_shape :: proc(
 					scale,
 					texture.(MetalTexture),
 					color,
+					tiling,
 				)
 			case Cube:
 				cube: MetalCube = s.(MetalCube)
@@ -170,6 +173,7 @@ draw_shape :: proc(
 					scale,
 					texture.(MetalTexture),
 					color,
+					tiling,
 				)
 			}
 		}

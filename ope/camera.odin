@@ -15,21 +15,18 @@ Movement_Direction :: enum {
 Movement :: bit_set[Movement_Direction]
 
 Camera :: struct {
-	position:          linalg.Vector3f32,
-	front:             linalg.Vector3f32,
-	up:                linalg.Vector3f32,
-	right:             linalg.Vector3f32,
-	world_up:          linalg.Vector3f32,
+	position:          [3]f32,
+	front:             [3]f32,
+	up:                [3]f32,
+	right:             [3]f32,
+	world_up:          [3]f32,
 	yaw:               f32,
 	pitch:             f32,
 	speed:             f32,
 	mouse_sensitivity: f32,
 }
 
-camera :: proc(
-	position: linalg.Vector3f32 = {0, 0, 3},
-	up: linalg.Vector3f32 = {0, 1, 0},
-) -> Camera {
+camera :: proc(position: [3]f32 = {0, 0, 3}, up: [3]f32 = {0, 1, 0}) -> Camera {
 	c := Camera {
 		position          = position,
 		up                = up,
@@ -45,7 +42,7 @@ camera :: proc(
 }
 
 update_camera_vecs :: proc(c: ^Camera) {
-	front: linalg.Vector3f32
+	front: [3]f32
 	front.x = math.cos_f32(linalg.to_radians(c.yaw)) * math.cos_f32(linalg.to_radians(c.pitch))
 	front.y = math.sin_f32(linalg.to_radians(c.pitch))
 	front.z = math.sin_f32(linalg.to_radians(c.yaw)) * math.cos_f32(linalg.to_radians(c.pitch))

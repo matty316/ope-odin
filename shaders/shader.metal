@@ -8,6 +8,7 @@ struct VertexUniforms {
 
 struct FragmentUniforms {
   float4 color;
+  float tiling;
 };
 
 struct VertexIn {
@@ -32,7 +33,8 @@ float4 fragment fragment_main(vertex_out in [[stage_in]],
                               texture2d<float> colorTexture [[texture(0)]],
                               constant FragmentUniforms& uniforms [[buffer(1)]]) {
   constexpr sampler textureSampler (mag_filter::linear,
-                                    min_filter::linear);
-  const float4 colorSample = colorTexture.sample(textureSampler, in.uv);
+                                    min_filter::linear,
+                                    address::repeat);
+  const float4 colorSample = colorTexture.sample(textureSampler, in.uv * uniforms.tiling);
 	return colorSample * uniforms.color;
 }
