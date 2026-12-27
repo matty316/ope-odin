@@ -144,7 +144,9 @@ process_inputs :: proc(window: glfw.WindowHandle) {
 	case .Vulkan:
 		break
 	case .Metal:
-		process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
+		when ODIN_OS == .Darwin {
+			process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
+		}
 	}
 }
 
@@ -170,17 +172,19 @@ mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
 	case .Vulkan:
 		break
 	case .Metal:
-		if mtl_context.first_mouse {
+		when ODIN_OS == .Darwin {
+			if mtl_context.first_mouse {
+				mtl_context.last_x = xpos
+				mtl_context.last_y = ypos
+				mtl_context.first_mouse = false
+			}
+
+			xoffset := xpos - mtl_context.last_x
+			yoffset := ypos - mtl_context.last_y
+
 			mtl_context.last_x = xpos
 			mtl_context.last_y = ypos
-			mtl_context.first_mouse = false
+			process_mouse(&mtl_context.camera, xoffset, yoffset)
 		}
-
-		xoffset := xpos - mtl_context.last_x
-		yoffset := ypos - mtl_context.last_y
-
-		mtl_context.last_x = xpos
-		mtl_context.last_y = ypos
-		process_mouse(&mtl_context.camera, xoffset, yoffset)
 	}
 }
