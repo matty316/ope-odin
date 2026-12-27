@@ -96,9 +96,12 @@ opengl_draw_triangle :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 	texture: OpenGLTexture,
+	color: Color,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
+
+	set_vec4(gl_context.shader_program, "color", color)
 
 	gl.BindTextureUnit(0, texture.id)
 
@@ -113,9 +116,12 @@ opengl_draw_quad :: proc(
 	angle: f32,
 	scale: linalg.Vector3f32,
 	texture: OpenGLTexture,
+	color: Color,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	set_mat4(gl_context.shader_program, "model", &model_mat)
+
+	set_vec4(gl_context.shader_program, "color", color)
 
 	gl.BindTextureUnit(0, texture.id)
 

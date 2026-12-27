@@ -34,13 +34,7 @@ init_opengl :: proc() -> bool {
 	glfw.WindowHint(glfw.CONTEXT_VERSION_MINOR, 6)
 	glfw.WindowHint(glfw.OPENGL_PROFILE, glfw.OPENGL_CORE_PROFILE)
 
-	gl_context.window = glfw.CreateWindow(
-		SCREEN_WIDTH,
-		SCREEN_HEIGHT,
-		"OpeGL",
-		nil,
-		nil,
-	)
+	gl_context.window = glfw.CreateWindow(SCREEN_WIDTH, SCREEN_HEIGHT, "OpeGL", nil, nil)
 	assert(gl_context.window != nil)
 
 	glfw.MakeContextCurrent(gl_context.window)
@@ -124,6 +118,11 @@ set_float :: proc(program: u32, name: cstring, value: f32) {
 set_vec3 :: proc(program: u32, name: cstring, value: [3]f32) {
 	v := value
 	gl.Uniform3fv(gl.GetUniformLocation(program, name), 1, &v[0])
+}
+
+set_vec4 :: proc(program: u32, name: cstring, value: [4]f32) {
+	v := value
+	gl.Uniform4fv(gl.GetUniformLocation(program, name), 1, &v[0])
 }
 
 set_mat4 :: proc(program: u32, name: cstring, mat: ^matrix[4, 4]f32) {

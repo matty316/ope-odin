@@ -1,5 +1,6 @@
 package ope
 
+import "core:c"
 import "core:math/linalg"
 
 Shape :: union {
@@ -67,7 +68,7 @@ draw_shape :: proc(
 	angle: f32 = 0,
 	scale: linalg.Vector3f32 = {1, 1, 1},
 	texture: Texture = ope_context.white_texture,
-	color: Color = {1, 0, 0, 1},
+	color: Color = WHITE,
 ) {
 	angle_radians := linalg.to_radians(angle)
 
@@ -83,6 +84,7 @@ draw_shape :: proc(
 				angle_radians,
 				scale,
 				texture.(OpenGLTexture),
+				color,
 			)
 		case Quad:
 			quad: OpenGLQuad = s.(OpenGLQuad)
@@ -93,6 +95,7 @@ draw_shape :: proc(
 				angle_radians,
 				scale,
 				texture.(OpenGLTexture),
+				color,
 			)
 		case Cube:
 			break

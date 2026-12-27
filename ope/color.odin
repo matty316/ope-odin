@@ -1,3 +1,6 @@
 package ope
 
-Color :: []f32
+Color :: [4]f32
+
+WHITE: Color : {1, 1, 1, 1}
+RED: Color : {1, 0, 0, 1}

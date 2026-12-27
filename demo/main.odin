@@ -12,6 +12,7 @@ main :: proc() {
 		ope.begin_drawing()
 
 		ope.draw_shape(&shape, position = {0, 0, -3}, scale = 3, texture = texture)
+		ope.draw_shape(&shape, position = {5, 0, -3}, scale = 3, color = ope.RED)
 
 		ope.end_drawing()
 	}
