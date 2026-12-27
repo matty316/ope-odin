@@ -68,7 +68,7 @@ draw_shape :: proc(
 	rotation: linalg.Vector3f32 = {1, 1, 1},
 	angle: f32 = 0,
 	scale: linalg.Vector3f32 = {1, 1, 1},
-	texture: Texture,
+	texture: Texture = ope_context.white_texture,
 ) {
 	angle_radians := linalg.to_radians(angle)
 

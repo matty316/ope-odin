@@ -2,6 +2,11 @@
 
 a very midwestern rendering framework
 
+## dependencies
+
+glfw
+...that's it i think. install it with a package manager
+
 ## how to use
 
 see demo
@@ -9,15 +14,18 @@ see demo
 ```
 package demo
 
-import "ope"
+import "../ope"
 
 main :: proc() {
-	ope.init(.Vulkan) // or .OpenGL or .Metal
+	ope.init()
+
+	shape := ope.create_quad()
+	texture := ope.load_texture("../textures/container.jpg")
 
 	for !ope.window_should_close() {
 		ope.begin_drawing()
 
-		ope.draw()
+		ope.draw_shape(&shape, position = {0, 0, -3}, scale = 3)
 
 		ope.end_drawing()
 	}
