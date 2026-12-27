@@ -29,17 +29,25 @@ MetalContext :: struct {
 	vertex_uniforms:        MetalVertexUniforms,
 	depth_texture:          ^mtl.Texture,
 	depth_stencil_state:    ^mtl.DepthStencilState,
+	dirLight:               DirLight,
+	point_lights:           [MAX_POINT_LIGHTS]PointLight,
+	num_of_point_lights:    i32,
 }
 
 mtl_context: MetalContext
 
 MetalVertexUniforms :: struct {
-	model, vp: matrix[4, 4]f32,
+	model, vp, normal_mat: matrix[4, 4]f32,
 }
 
 MetalFragmentUniforms :: struct {
-	color:  Color,
-	tiling: f32,
+	view_pos:            [3]f32,
+	color:               Color,
+	tiling:              f32,
+	shininess:           f32,
+	dirLight:            DirLight,
+	point_lights:        [MAX_POINT_LIGHTS]PointLight,
+	num_of_point_lights: i32,
 }
 
 init_metal :: proc() -> bool {
@@ -100,9 +108,14 @@ init_metal :: proc() -> bool {
 	attr0->setBufferIndex(0)
 
 	attr1 := vertex_desc->attributes()->object(1)
-	attr1->setFormat(.Float2)
-	attr1->setOffset(ns.UInteger(offset_of(Vertex, uv)))
+	attr1->setFormat(.Float3)
+	attr1->setOffset(ns.UInteger(offset_of(Vertex, norm)))
 	attr1->setBufferIndex(0)
+
+	attr2 := vertex_desc->attributes()->object(2)
+	attr2->setFormat(.Float2)
+	attr2->setOffset(ns.UInteger(offset_of(Vertex, uv)))
+	attr2->setBufferIndex(0)
 
 	layout0 := vertex_desc->layouts()->object(0)
 	layout0->setStride(size_of(Vertex))

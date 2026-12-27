@@ -63,30 +63,41 @@ metal_draw_triangle :: proc(
 	rotation: [3]f32,
 	angle: f32,
 	scale: [3]f32,
-	texture: MetalTexture,
+	diffuse: MetalTexture,
+	specular: MetalTexture,
 	color: Color,
 	tiling: f32,
+	shininess: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
+
+	mtl_context.vertex_uniforms.normal_mat = linalg.matrix4_inverse_transpose_f32(model_mat)
+
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.vertex_uniforms,
 		size_of(MetalVertexUniforms),
-		1,
+		11,
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		color  = color,
-		tiling = tiling,
+		view_pos            = mtl_context.camera.position,
+		color               = color,
+		tiling              = tiling,
+		shininess           = shininess,
+		dirLight            = mtl_context.dirLight,
+		point_lights        = mtl_context.point_lights,
+		num_of_point_lights = mtl_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
 		&fragment_uniforms,
 		size_of(MetalFragmentUniforms),
-		1,
+		11,
 	)
 
-	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(diffuse.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(specular.texture, 1)
 
 	mtl_context.render_command_encoder->setVertexBuffer(triangle.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawPrimitives(.Triangle, 0, 3)
@@ -98,30 +109,41 @@ metal_draw_quad :: proc(
 	rotation: [3]f32,
 	angle: f32,
 	scale: [3]f32,
-	texture: MetalTexture,
+	diffuse: MetalTexture,
+	specular: MetalTexture,
 	color: Color,
 	tiling: f32,
+	shininess: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
+
+	mtl_context.vertex_uniforms.normal_mat = linalg.matrix4_inverse_transpose_f32(model_mat)
+
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.vertex_uniforms,
 		size_of(MetalVertexUniforms),
-		1,
+		11,
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		color  = color,
-		tiling = tiling,
+		view_pos            = mtl_context.camera.position,
+		color               = color,
+		tiling              = tiling,
+		shininess           = shininess,
+		dirLight            = mtl_context.dirLight,
+		point_lights        = mtl_context.point_lights,
+		num_of_point_lights = mtl_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
 		&fragment_uniforms,
 		size_of(MetalFragmentUniforms),
-		1,
+		11,
 	)
 
-	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(diffuse.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(specular.texture, 1)
 
 	mtl_context.render_command_encoder->setVertexBuffer(quad.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(
@@ -139,30 +161,41 @@ metal_draw_cube :: proc(
 	rotation: [3]f32,
 	angle: f32,
 	scale: [3]f32,
-	texture: MetalTexture,
+	diffuse: MetalTexture,
+	specular: MetalTexture,
 	color: Color,
 	tiling: f32,
+	shininess: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	mtl_context.vertex_uniforms.model = model_mat
+
+	mtl_context.vertex_uniforms.normal_mat = linalg.matrix4_inverse_transpose_f32(model_mat)
+
 	mtl_context.render_command_encoder->setVertexBytes(
 		&mtl_context.vertex_uniforms,
 		size_of(MetalVertexUniforms),
-		1,
+		11,
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		color  = color,
-		tiling = tiling,
+		view_pos            = mtl_context.camera.position,
+		color               = color,
+		tiling              = tiling,
+		shininess           = shininess,
+		dirLight            = mtl_context.dirLight,
+		point_lights        = mtl_context.point_lights,
+		num_of_point_lights = mtl_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
 		&fragment_uniforms,
 		size_of(MetalFragmentUniforms),
-		1,
+		11,
 	)
 
-	mtl_context.render_command_encoder->setFragmentTexture(texture.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(diffuse.texture, 0)
+	mtl_context.render_command_encoder->setFragmentTexture(specular.texture, 1)
 
 	mtl_context.render_command_encoder->setVertexBuffer(cube.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(

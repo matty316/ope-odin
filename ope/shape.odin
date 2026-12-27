@@ -159,8 +159,10 @@ draw_shape :: proc(
 					angle_radians,
 					scale,
 					diffuse.(MetalTexture),
+					specular.(MetalTexture),
 					color,
 					tiling,
+					shininess,
 				)
 			case Quad:
 				quad: MetalQuad = s.(MetalQuad)
@@ -171,8 +173,10 @@ draw_shape :: proc(
 					angle_radians,
 					scale,
 					diffuse.(MetalTexture),
+					specular.(MetalTexture),
 					color,
 					tiling,
+					shininess,
 				)
 			case Cube:
 				cube: MetalCube = s.(MetalCube)
@@ -183,8 +187,10 @@ draw_shape :: proc(
 					angle_radians,
 					scale,
 					diffuse.(MetalTexture),
+					specular.(MetalTexture),
 					color,
 					tiling,
+					shininess,
 				)
 			}
 		}

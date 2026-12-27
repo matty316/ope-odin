@@ -29,7 +29,7 @@ add_dir_light :: proc(
 	case .Vulkan:
 		break
 	case .Metal:
-		break
+		mtl_add_dir_light({direction, ambient, diffuse, specular})
 	}
 }
 
@@ -46,6 +46,6 @@ add_point_light :: proc(
 	case .Vulkan:
 		break
 	case .Metal:
-		break
+		mtl_add_point_light({position, ambient, diffuse, specular, attenuation})
 	}
 }
