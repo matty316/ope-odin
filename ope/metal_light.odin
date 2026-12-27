@@ -1,3 +1,4 @@
+#+build darwin
 package ope
 
 mtl_add_dir_light :: proc(light: DirLight) {
