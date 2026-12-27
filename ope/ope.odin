@@ -18,20 +18,11 @@ OpeContext :: struct {
 
 ope_context: OpeContext
 
-init :: proc(b: Maybe(Backend) = nil) {
-	backend: Backend
-	if chosen, ok := b.?; ok {
-		backend = chosen
-	} else {
-		when ODIN_OS == .Darwin {
-			backend = .Metal
-		} else {
-			backend = .OpenGL
-		}
-	}
+init :: proc(backend: Backend) {
 	ope_context = {
 		backend = backend,
 	}
+
 	ok: bool
 	switch backend {
 	case .OpenGL:
