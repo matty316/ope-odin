@@ -185,8 +185,7 @@ poll_events :: proc() {
 				ope_context.should_close = true
 			}
 		case .MOUSE_MOTION:
-			// Note: SDL relative Y is positive downward; invert if your mouse_callback expected up-positive
-			process_mouse(&ope_context.camera, event.motion.xrel, -event.motion.yrel)
+			process_mouse(&ope_context.camera, event.motion.xrel, event.motion.yrel)
 		case .GAMEPAD_ADDED:
 			if ope_context.gamepad == nil {
 				ope_context.gamepad = sdl.OpenGamepad(event.gdevice.which)
