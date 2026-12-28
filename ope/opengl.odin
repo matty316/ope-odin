@@ -80,9 +80,17 @@ init_opengl :: proc() -> bool {
 	)
 	assert(point_shadow_ok)
 
-	gl.CreateFramebuffers(1, &gl_context.point_fbo)
-	gl.NamedFramebufferDrawBuffer(gl_context.point_fbo, gl.NONE)
-	gl.NamedFramebufferReadBuffer(gl_context.point_fbo, gl.NONE)
+	if ope_context.backend == .OpenGL {
+		gl.CreateFramebuffers(1, &gl_context.point_fbo)
+		gl.NamedFramebufferDrawBuffer(gl_context.point_fbo, gl.NONE)
+		gl.NamedFramebufferReadBuffer(gl_context.point_fbo, gl.NONE)
+	} else {
+		gl.GenFramebuffers(1, &gl_context.point_fbo)
+		gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.point_fbo)
+		gl.DrawBuffer(gl.NONE)
+		gl.ReadBuffer(gl.NONE)
+		gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	}
 
 	for i in 0 ..< MAX_POINT_LIGHTS {
 		gl_context.point_depth_maps[i] = gl_create_depth_cubemap(SHADOW_WIDTH)
@@ -128,14 +136,26 @@ opengl_begin_drawing :: proc() {
 	set_int(gl_context.shader_program, "diffuseSampler", 0)
 	set_int(gl_context.shader_program, "specularSampler", 1)
 	set_int(gl_context.shader_program, "shadowMap", 2)
-	gl.BindTextureUnit(2, gl_context.depth_map.id)
+	set_float(gl_context.shader_program, "point_far_plane", POINT_SHADOW_FAR)
 
-	set_float(gl_context.shader_program, "point_far_plane", 25.0)
-	for i in 0 ..< MAX_POINT_LIGHTS {
-		unit := u32(3 + i)
-		name := fmt.ctprintf("pointShadowMaps[%d]", i)
-		set_int(gl_context.shader_program, name, i32(unit))
-		gl.BindTextureUnit(unit, gl_context.point_depth_maps[i].id)
+	if ope_context.backend == .OpenGL {
+		gl.BindTextureUnit(2, gl_context.depth_map.id)
+		for i in 0 ..< MAX_POINT_LIGHTS {
+			unit := u32(3 + i)
+			name := fmt.ctprintf("pointShadowMaps[%d]", i)
+			set_int(gl_context.shader_program, name, i32(unit))
+			gl.BindTextureUnit(unit, gl_context.point_depth_maps[i].id)
+		}
+	} else {
+		gl.ActiveTexture(gl.TEXTURE2)
+		gl.BindTexture(gl.TEXTURE_2D, gl_context.depth_map.id)
+		for i in 0 ..< MAX_POINT_LIGHTS {
+			unit := u32(3 + i)
+			name := fmt.ctprintf("pointShadowMaps[%d]", i)
+			set_int(gl_context.shader_program, name, i32(unit))
+			gl.ActiveTexture(gl.TEXTURE0 + unit)
+			gl.BindTexture(gl.TEXTURE_CUBE_MAP, gl_context.point_depth_maps[i].id)
+		}
 	}
 }
 

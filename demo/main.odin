@@ -10,7 +10,7 @@ floor_spec: ope.Texture
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .OpenGL) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .OpenGL3) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
@@ -18,7 +18,7 @@ main :: proc() {
 	floor_diff = ope.load_texture("../textures/Mosaic_BaseColor.png")
 	floor_spec = ope.load_texture("../textures/Mosaic_Metallic.png")
 
-	//ope.add_dir_light()
+	// ope.add_dir_light()
 	ope.add_point_light({0, 2, 0})
 	ope.add_point_light({20, 2, 0})
 

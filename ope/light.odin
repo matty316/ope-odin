@@ -31,9 +31,7 @@ add_dir_light :: proc(
 	case .Vulkan:
 		vk_add_dir_light(light)
 	case .Metal:
-		when ODIN_OS == .Darwin {
-			mtl_add_dir_light(light)
-		} else {break}
+		break
 	}
 }
 

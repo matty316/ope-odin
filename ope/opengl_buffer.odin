@@ -3,7 +3,11 @@ package ope
 import gl "vendor:OpenGL"
 
 create_frame_buffer :: proc() {
-	gl.CreateFramebuffers(1, &gl_context.fbo)
+	if ope_context.backend == .OpenGL {
+		gl.CreateFramebuffers(1, &gl_context.fbo)
+	} else {
+		gl.GenFramebuffers(1, &gl_context.fbo)
+	}
 }
 
 
