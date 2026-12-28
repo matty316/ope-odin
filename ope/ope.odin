@@ -67,6 +67,7 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 		fmt.println("Open GL 3.3 Selected")
 		ok = init_opengl(title, w, h, fullscreen)
 	case .Vulkan:
+		fmt.println("Vulkan Selected")
 		ok = init_vulkan(ope_context.window)
 	case .Metal:
 		fmt.println("Metal Selected")
