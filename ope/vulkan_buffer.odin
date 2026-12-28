@@ -81,6 +81,8 @@ vk_create_buffer :: proc(
 }
 
 vk_destroy_buffer :: proc(allocator: vma.Allocator, buf: ^AllocatedBuffer) {
+	vk.DeviceWaitIdle(vk_device())
+
 	if buf.buffer != 0 {
 		vma.DestroyBuffer(allocator, buf.buffer, buf.allocation)
 		buf^ = {}

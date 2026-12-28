@@ -414,6 +414,8 @@ vk_load_cubemap :: proc(paths: [6]cstring) -> VkTexture {
 }
 
 vk_destroy_texture :: proc(tex: ^VkTexture) {
+	vk.DeviceWaitIdle(vk_device())
+
 	if tex.sampler != 0 {
 		vk.DestroySampler(vk_device(), tex.sampler, nil)
 	}

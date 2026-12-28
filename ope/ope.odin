@@ -4,6 +4,8 @@ import "base:runtime"
 import "core:fmt"
 import "core:math/linalg"
 import "core:os"
+import "core:strings"
+
 import sdl "vendor:sdl3"
 
 Backend :: enum {
@@ -110,13 +112,22 @@ init_window :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backen
 		}
 		flags += {.OPENGL}
 	case .Vulkan:
+		when ODIN_OS == .Darwin {
+			if !load_macos_vulkan() {
+				fmt.eprintfln("Failed to load Vulkan library: %s", sdl.GetError())
+				return false
+			}
+		}
 		flags += {.VULKAN}
 	case .Metal:
 		flags += {.METAL}
 	}
 
 	ope_context.window = sdl.CreateWindow(title, w, h, flags)
-	if ope_context.window == nil do return false
+	if ope_context.window == nil {
+		fmt.eprintfln("SDL_CreateWindow failed: %s", sdl.GetError())
+		return false
+	}
 
 	ok := sdl.SetWindowRelativeMouseMode(ope_context.window, true)
 	assert(ok)
@@ -163,6 +174,10 @@ end_drawing :: proc() {
 }
 
 cleanup :: proc() {
+	destroy_texture(&ope_context.white_texture)
+	destroy_texture(&ope_context.black_texture)
+	destroy_shape(&ope_context.floor)
+
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
 	//todo
@@ -242,4 +257,88 @@ process_inputs :: proc() {
 	}
 
 	process_keyboard(&ope_context.camera, movement, ope_context.delta_time)
+}
+
+when ODIN_OS == .Darwin {
+	load_macos_vulkan :: proc() -> bool {
+		// 1. Default system/rpath search
+		if sdl.Vulkan_LoadLibrary(nil) do return true
+
+		// 2. Bundled next to the executable (portable app distribution)
+		if base_path := sdl.GetBasePath(); base_path != nil {
+			exe_dir := string(base_path)
+			bundled_lib := strings.concatenate(
+				{exe_dir, "libvulkan.1.dylib"},
+				context.temp_allocator,
+			)
+			if os.exists(bundled_lib) {
+				bundled_icd := strings.concatenate(
+					{exe_dir, "MoltenVK_icd.json"},
+					context.temp_allocator,
+				)
+				if os.exists(bundled_icd) &&
+				   os.get_env("VK_DRIVER_FILES", context.temp_allocator) == "" {
+					os.set_env("VK_DRIVER_FILES", bundled_icd)
+				}
+				if sdl.Vulkan_LoadLibrary(
+					strings.clone_to_cstring(bundled_lib, context.temp_allocator),
+				) {
+					return true
+				}
+			}
+		}
+
+		// 3. VULKAN_SDK environment variable (standard LunarG SDK setup)
+		if sdk := os.get_env("VULKAN_SDK", context.temp_allocator); sdk != "" {
+			sdk_lib := strings.concatenate({sdk, "/lib/libvulkan.1.dylib"}, context.temp_allocator)
+			if sdl.Vulkan_LoadLibrary(strings.clone_to_cstring(sdk_lib, context.temp_allocator)) {
+				return true
+			}
+		}
+
+		// 4. Standard global install locations (install_vulkan.py & Homebrew)
+		fallback_paths := [?]cstring {
+			"/usr/local/lib/libvulkan.1.dylib",
+			"/opt/homebrew/lib/libvulkan.1.dylib",
+		}
+		for path in fallback_paths {
+			if sdl.Vulkan_LoadLibrary(path) do return true
+		}
+
+		return false
+	}
+}
+
+destroy_texture :: proc(tex: ^Texture) {
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+	// gl.DeleteTextures(1, &tex.gl.id)
+	case .Vulkan:
+		vk_destroy_texture(&tex.(VkTexture))
+	case .Metal:
+	// ...
+	}
+}
+
+destroy_shape :: proc(shape: ^Shape) {
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+	// ...
+	case .Vulkan:
+		switch &s in shape {
+		case Triangle:
+			tri := &s.(VkTriangle)
+			vk_destroy_buffer(vk_context.allocator, &tri.vertex_buffer)
+		case Quad:
+			quad := &s.(VkQuad)
+			vk_destroy_buffer(vk_context.allocator, &quad.vertex_buffer)
+			vk_destroy_buffer(vk_context.allocator, &quad.index_buffer)
+		case Cube:
+			cube := &s.(VkCube)
+			vk_destroy_buffer(vk_context.allocator, &cube.vertex_buffer)
+			vk_destroy_buffer(vk_context.allocator, &cube.index_buffer)
+		}
+	case .Metal:
+	// ...
+	}
 }
