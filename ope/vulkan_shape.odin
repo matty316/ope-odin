@@ -91,6 +91,7 @@ vk_push_object_data :: proc(
 		&pc,
 	)
 }
+
 vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTexture) {
 	data := &vk_context.data
 	pool := data.frame_desc_pools[data.current_frame]
@@ -139,6 +140,39 @@ vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTe
 	vk.CmdBindDescriptorSets(cmd, .GRAPHICS, data.pipeline_layout, 1, 1, &mat_set, 0, nil)
 }
 
+vk_draw_shadow_common :: proc(
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+) -> (
+	cmd: vk.CommandBuffer,
+	is_shadow: bool,
+) {
+	data := &vk_context.data
+	if !data.rendering_shadow && !data.rendering_point_shadow {
+		return nil, false
+	}
+
+	cmd = data.shadow_cmd_buffers[data.current_frame]
+	model_mat := get_model(position, rotation, angle, scale)
+	pc := ShadowPushConstants {
+		model     = model_mat,
+		vp        = data.rendering_shadow ? data.light_space_mat : data.point_shadow_mat,
+		light_pos = data.point_shadow_light_pos,
+		far_plane = POINT_SHADOW_FAR,
+	}
+	vk.CmdPushConstants(
+		cmd,
+		data.shadow_pipeline_layout,
+		{.VERTEX, .FRAGMENT},
+		0,
+		size_of(ShadowPushConstants),
+		&pc,
+	)
+	return cmd, true
+}
+
 vk_draw_triangle :: proc(
 	triangle: ^VkTriangle,
 	position: [3]f32,
@@ -151,6 +185,13 @@ vk_draw_triangle :: proc(
 	tiling: f32,
 	shininess: f32,
 ) {
+	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
+		offsets := [1]vk.DeviceSize{0}
+		vk.CmdBindVertexBuffers(shadow_cmd, 0, 1, &triangle.vertex_buffer.buffer, &offsets[0])
+		vk.CmdDraw(shadow_cmd, triangle.vertex_count, 1, 0, 0)
+		return
+	}
+
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
@@ -174,6 +215,14 @@ vk_draw_quad :: proc(
 	tiling: f32,
 	shininess: f32,
 ) {
+	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
+		offsets := [1]vk.DeviceSize{0}
+		vk.CmdBindVertexBuffers(shadow_cmd, 0, 1, &quad.vertex_buffer.buffer, &offsets[0])
+		vk.CmdBindIndexBuffer(shadow_cmd, quad.index_buffer.buffer, 0, .UINT32)
+		vk.CmdDrawIndexed(shadow_cmd, quad.index_count, 1, 0, 0, 0)
+		return
+	}
+
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
@@ -198,6 +247,14 @@ vk_draw_cube :: proc(
 	tiling: f32,
 	shininess: f32,
 ) {
+	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
+		offsets := [1]vk.DeviceSize{0}
+		vk.CmdBindVertexBuffers(shadow_cmd, 0, 1, &cube.vertex_buffer.buffer, &offsets[0])
+		vk.CmdBindIndexBuffer(shadow_cmd, cube.index_buffer.buffer, 0, .UINT32)
+		vk.CmdDrawIndexed(shadow_cmd, cube.index_count, 1, 0, 0, 0)
+		return
+	}
+
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 

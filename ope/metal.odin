@@ -29,12 +29,22 @@ MetalContext :: struct {
 	skybox_texture:         MetalTexture,
 	skybox_pipeline:        ^mtl.RenderPipelineState,
 	skybox_depth_state:     ^mtl.DepthStencilState,
+	shadow_pipeline:        ^mtl.RenderPipelineState,
+	shadow_depth_texture:   ^mtl.Texture,
+	shadow_sampler:         ^mtl.SamplerState,
+	light_space_mat:        matrix[4, 4]f32,
+	rendering_shadow:       bool,
+	point_shadow_pipeline:  ^mtl.RenderPipelineState,
+	point_shadow_maps:      [MAX_POINT_LIGHTS]^mtl.Texture,
+	rendering_point_shadow: bool,
+	point_shadow_mat:       matrix[4, 4]f32,
+	point_shadow_light_pos: [3]f32,
 }
 
 mtl_context: MetalContext
 
 MetalVertexUniforms :: struct {
-	model, vp, normal_mat: matrix[4, 4]f32,
+	model, vp, normal_mat, light_space_mat: matrix[4, 4]f32,
 }
 
 MetalFragmentUniforms :: struct {
@@ -45,6 +55,14 @@ MetalFragmentUniforms :: struct {
 	dirLight:            DirLight,
 	point_lights:        [MAX_POINT_LIGHTS]PointLight,
 	num_of_point_lights: i32,
+	point_far_plane:     f32,
+}
+
+MetalShadowUniforms :: struct {
+	model:     matrix[4, 4]f32,
+	vp:        matrix[4, 4]f32,
+	light_pos: [3]f32,
+	far_plane: f32,
 }
 
 init_metal :: proc() -> bool {
@@ -132,7 +150,7 @@ init_metal :: proc() -> bool {
 	sb_pipe_desc->setLabel(ns.AT("OpeMetal Skybox Pipeline"))
 	sb_pipe_desc->setVertexFunction(sb_vert_func)
 	sb_pipe_desc->setFragmentFunction(sb_frag_func)
-	sb_pipe_desc->setVertexDescriptor(vertex_desc) // Reuses your existing Vertex layout!
+	sb_pipe_desc->setVertexDescriptor(vertex_desc)
 	sb_pipe_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
 	sb_pipe_desc->setDepthAttachmentPixelFormat(.Depth32Float)
 
@@ -150,6 +168,63 @@ init_metal :: proc() -> bool {
 		sb_depth_desc,
 	)
 
+	// 3. Directional Shadow Pipeline
+	sh_vert := library->newFunctionWithName(ns.AT("shadow_vertex"))
+	sh_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	sh_desc->setVertexFunction(sh_vert)
+	sh_desc->setFragmentFunction(nil)
+	sh_desc->setVertexDescriptor(vertex_desc)
+	sh_desc->setDepthAttachmentPixelFormat(.Depth32Float)
+	sh_err: ^ns.Error
+	mtl_context.shadow_pipeline, sh_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		sh_desc,
+	)
+	assert(sh_err == nil && mtl_context.shadow_pipeline != nil)
+
+	// 4. Point Shadow Pipeline
+	pt_vert := library->newFunctionWithName(ns.AT("point_shadow_vertex"))
+	pt_frag := library->newFunctionWithName(ns.AT("point_shadow_fragment"))
+	pt_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	pt_desc->setVertexFunction(pt_vert)
+	pt_desc->setFragmentFunction(pt_frag)
+	pt_desc->setVertexDescriptor(vertex_desc)
+	pt_desc->setDepthAttachmentPixelFormat(.Depth32Float)
+	pt_err: ^ns.Error
+	mtl_context.point_shadow_pipeline, pt_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		pt_desc,
+	)
+	assert(pt_err == nil && mtl_context.point_shadow_pipeline != nil)
+
+	// 5. Shadow Depth Textures & Sampler
+	dir_td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+		.Depth32Float,
+		SHADOW_WIDTH,
+		SHADOW_HEIGHT,
+		false,
+	)
+	dir_td->setUsage({.RenderTarget, .ShaderRead})
+	dir_td->setStorageMode(.Private)
+	mtl_context.shadow_depth_texture = mtl_context.device->newTextureWithDescriptor(dir_td)
+
+	cube_td := mtl.TextureDescriptor.textureCubeDescriptorWithPixelFormat(
+		.Depth32Float,
+		SHADOW_WIDTH,
+		false,
+	)
+	cube_td->setUsage({.RenderTarget, .ShaderRead})
+	cube_td->setStorageMode(.Private)
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		mtl_context.point_shadow_maps[i] = mtl_context.device->newTextureWithDescriptor(cube_td)
+	}
+
+	samp_desc := mtl.SamplerDescriptor.alloc()->init()
+	samp_desc->setMinFilter(.Nearest)
+	samp_desc->setMagFilter(.Nearest)
+	samp_desc->setSAddressMode(.ClampToBorderColor)
+	samp_desc->setTAddressMode(.ClampToBorderColor)
+	samp_desc->setBorderColor(.OpaqueWhite)
+	mtl_context.shadow_sampler = mtl_context.device->newSamplerStateWithDescriptor(samp_desc)
+
 	return true
 }
 
@@ -162,7 +237,9 @@ metal_begin_drawing :: proc() {
 	process_inputs()
 	mtl_context.metal_drawable = mtl_context.metal_layer->nextDrawable()
 
-	mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
+	if mtl_context.command_buffer == nil {
+		mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
+	}
 
 	mtl_context.render_pass_desc = mtl.RenderPassDescriptor.alloc()->init()
 	color_desc := mtl_context.render_pass_desc->colorAttachments()->object(0)
@@ -208,6 +285,16 @@ metal_begin_drawing :: proc() {
 	view := get_view(&ope_context.camera)
 
 	mtl_context.vertex_uniforms.vp = proj * view
+	mtl_context.vertex_uniforms.light_space_mat = mtl_context.light_space_mat
+
+	mtl_context.render_command_encoder->setFragmentTexture(mtl_context.shadow_depth_texture, 2)
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		mtl_context.render_command_encoder->setFragmentTexture(
+			mtl_context.point_shadow_maps[i],
+			ns.UInteger(3 + i),
+		)
+	}
+	mtl_context.render_command_encoder->setFragmentSamplerState(mtl_context.shadow_sampler, 1)
 }
 
 metal_end_drawing :: proc() {
@@ -218,6 +305,7 @@ metal_end_drawing :: proc() {
 	mtl_context.command_buffer->waitUntilCompleted()
 
 	mtl_context.render_pass_desc->release()
+	mtl_context.command_buffer = nil
 
 	poll_events()
 }

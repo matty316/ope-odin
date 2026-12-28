@@ -25,39 +25,49 @@ Init :: struct {
 }
 
 RenderData :: struct {
-	graphics_queue:         vk.Queue,
-	present_queue:          vk.Queue,
-	swapchain_images:       []vk.Image,
-	swapchain_image_views:  []vk.ImageView,
-	msaa_color_image:       AllocatedImage,
-	depth_image:            AllocatedImage,
-
-	// Descriptors & UBOs
-	scene_set_layout:       vk.DescriptorSetLayout, // Set 0: SceneUBO
-	material_set_layout:    vk.DescriptorSetLayout, // Set 1: diffuse + specular samplers
-	skybox_set_layout:      vk.DescriptorSetLayout, // Set 0 (skybox): cubemap sampler
-	frame_desc_pools:       [MAX_FRAMES_IN_FLIGHT]vk.DescriptorPool,
-	scene_ubo_buffers:      [MAX_FRAMES_IN_FLIGHT]AllocatedBuffer,
-	scene_ubo:              SceneUBO,
-
-	// Main & Skybox Pipelines
-	pipeline_layout:        vk.PipelineLayout,
-	graphics_pipeline:      vk.Pipeline,
-	skybox_pipeline_layout: vk.PipelineLayout,
-	skybox_pipeline:        vk.Pipeline,
-	skybox_cubemap:         VkTexture,
-	skybox_cube:            VkCube,
-
-	// Frame synchronization & active recording state
-	command_pool:           vk.CommandPool,
-	command_buffers:        []vk.CommandBuffer,
-	available_semaphores:   []vk.Semaphore,
-	finished_semaphores:    []vk.Semaphore,
-	in_flight_fences:       []vk.Fence,
-	image_in_flight:        []vk.Fence,
-	current_frame:          uint,
-	current_image_index:    u32,
-	frame_active:           bool,
+	graphics_queue:          vk.Queue,
+	present_queue:           vk.Queue,
+	swapchain_images:        []vk.Image,
+	swapchain_image_views:   []vk.ImageView,
+	msaa_color_image:        AllocatedImage,
+	depth_image:             AllocatedImage,
+	scene_set_layout:        vk.DescriptorSetLayout,
+	material_set_layout:     vk.DescriptorSetLayout,
+	skybox_set_layout:       vk.DescriptorSetLayout,
+	frame_desc_pools:        [MAX_FRAMES_IN_FLIGHT]vk.DescriptorPool,
+	scene_ubo_buffers:       [MAX_FRAMES_IN_FLIGHT]AllocatedBuffer,
+	scene_ubo:               SceneUBO,
+	pipeline_layout:         vk.PipelineLayout,
+	graphics_pipeline:       vk.Pipeline,
+	skybox_pipeline_layout:  vk.PipelineLayout,
+	skybox_pipeline:         vk.Pipeline,
+	skybox_cubemap:          VkTexture,
+	skybox_cube:             VkCube,
+	command_pool:            vk.CommandPool,
+	command_buffers:         []vk.CommandBuffer,
+	available_semaphores:    []vk.Semaphore,
+	finished_semaphores:     []vk.Semaphore,
+	in_flight_fences:        []vk.Fence,
+	image_in_flight:         []vk.Fence,
+	current_frame:           uint,
+	current_image_index:     u32,
+	frame_active:            bool,
+	shadow_pipeline_layout:  vk.PipelineLayout,
+	shadow_pipeline:         vk.Pipeline,
+	point_shadow_pipeline:   vk.Pipeline,
+	shadow_depth_image:      AllocatedImage,
+	point_shadow_images:     [MAX_POINT_LIGHTS]AllocatedImage,
+	point_shadow_face_views: [MAX_POINT_LIGHTS][6]vk.ImageView,
+	shadow_sampler:          vk.Sampler,
+	shadow_cmd_buffers:      [MAX_FRAMES_IN_FLIGHT]vk.CommandBuffer,
+	shadow_cmd_recording:    bool,
+	rendering_shadow:        bool,
+	rendering_point_shadow:  bool,
+	current_point_light:     i32,
+	current_point_face:      i32,
+	light_space_mat:         matrix[4, 4]f32,
+	point_shadow_mat:        matrix[4, 4]f32,
+	point_shadow_light_pos:  [3]f32,
 }
 
 VkContext :: struct {
@@ -309,17 +319,31 @@ create_shader_module :: proc(
 create_descriptors_and_ubos :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 	dev := init.device.vk_device
 
-	// 1. Set 0 Layout: SceneUBO
-	scene_binding := vk.DescriptorSetLayoutBinding {
-		binding         = 0,
-		descriptorType  = .UNIFORM_BUFFER,
-		descriptorCount = 1,
-		stageFlags      = {.VERTEX, .FRAGMENT},
+	// 1. Set 0 Layout: SceneUBO (0) + shadowMap (1) + pointShadowMaps[4] (2)
+	scene_bindings := [3]vk.DescriptorSetLayoutBinding {
+		{
+			binding = 0,
+			descriptorType = .UNIFORM_BUFFER,
+			descriptorCount = 1,
+			stageFlags = {.VERTEX, .FRAGMENT},
+		},
+		{
+			binding = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
+		{
+			binding = 2,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = MAX_POINT_LIGHTS,
+			stageFlags = {.FRAGMENT},
+		},
 	}
 	scene_layout_info := vk.DescriptorSetLayoutCreateInfo {
 		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-		bindingCount = 1,
-		pBindings    = &scene_binding,
+		bindingCount = u32(len(scene_bindings)),
+		pBindings    = &scene_bindings[0],
 	}
 	if res := vk.CreateDescriptorSetLayout(dev, &scene_layout_info, nil, &data.scene_set_layout);
 	   res != .SUCCESS {
@@ -892,10 +916,8 @@ vulkan_cleanup :: proc() {
 	init := &vk_context.init
 	data := &vk_context.data
 
-	// Wait for all operations to complete before cleanup
 	vk.DeviceWaitIdle(init.device.vk_device)
 
-	// Destroy synchronization objects
 	for i in 0 ..< init.swapchain.image_count {
 		vk.DestroySemaphore(init.device.vk_device, data.finished_semaphores[i], nil)
 	}
@@ -908,11 +930,23 @@ vulkan_cleanup :: proc() {
 	delete(data.in_flight_fences)
 	delete(data.image_in_flight)
 
-	// Destroy command pool (this automatically frees command buffers)
 	vk.DestroyCommandPool(init.device.vk_device, data.command_pool, nil)
 	delete(data.command_buffers)
 
-	// Destroy skybox resources (if created)
+	// Destroy shadow resources
+	vk.DestroySampler(init.device.vk_device, data.shadow_sampler, nil)
+	vk_destroy_image(&data.shadow_depth_image)
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		for face in 0 ..< 6 {
+			vk.DestroyImageView(init.device.vk_device, data.point_shadow_face_views[i][face], nil)
+		}
+		vk_destroy_image(&data.point_shadow_images[i])
+	}
+	vk.DestroyPipeline(init.device.vk_device, data.point_shadow_pipeline, nil)
+	vk.DestroyPipeline(init.device.vk_device, data.shadow_pipeline, nil)
+	vk.DestroyPipelineLayout(init.device.vk_device, data.shadow_pipeline_layout, nil)
+
+	// Destroy skybox resources
 	vk_destroy_texture(&data.skybox_cubemap)
 	vk_destroy_buffer(vk_context.allocator, &data.skybox_cube.vertex_buffer)
 	vk_destroy_buffer(vk_context.allocator, &data.skybox_cube.index_buffer)
@@ -940,10 +974,8 @@ vulkan_cleanup :: proc() {
 	delete(data.swapchain_images)
 	vkb.destroy_swapchain(&init.swapchain)
 
-	// Destroy VMA allocator BEFORE destroying the logical device
 	vma.DestroyAllocator(vk_context.allocator)
 
-	// Destroy device and instance
 	vkb.destroy_device(&init.device)
 	vkb.destroy_physical_device(&init.physical_device)
 	vkb.destroy_surface(&init.instance, init.surface)
@@ -961,6 +993,7 @@ init_vulkan :: proc(window: ^sdl.Window) -> (ok: bool) {
 	if !create_graphics_pipeline(vk_init, vk_render_data) {return}
 	if !create_skybox_pipeline(vk_init, vk_render_data) {return}
 	if !create_command_pool(vk_init, vk_render_data) {return}
+	if !create_shadow_pipelines(vk_init, vk_render_data) {return}
 	if !create_command_buffers(vk_init, vk_render_data) {return}
 	if !create_sync_objects(vk_init, vk_render_data) {return}
 	return true
@@ -988,6 +1021,20 @@ vulkan_begin_drawing :: proc() {
 		true,
 		max(u64),
 	)
+
+	// Finish and submit any shadow passes recorded before begin_drawing()
+	if data.shadow_cmd_recording {
+		shadow_cmd := data.shadow_cmd_buffers[data.current_frame]
+		assert(vk.EndCommandBuffer(shadow_cmd) == .SUCCESS)
+		data.shadow_cmd_recording = false
+
+		shadow_submit := vk.SubmitInfo {
+			sType              = .SUBMIT_INFO,
+			commandBufferCount = 1,
+			pCommandBuffers    = &shadow_cmd,
+		}
+		assert(vk.QueueSubmit(data.graphics_queue, 1, &shadow_submit, 0) == .SUCCESS)
+	}
 
 	image_index: u32 = 0
 	if res := vk.AcquireNextImageKHR(
@@ -1021,10 +1068,12 @@ vulkan_begin_drawing :: proc() {
 	vk.ResetDescriptorPool(init.device.vk_device, data.frame_desc_pools[data.current_frame], {})
 
 	view := get_view(&ope_context.camera)
-	proj := get_proj(ope_context.window) // Uses z_zero_to_one [0, 1] for Vulkan
+	proj := get_proj(ope_context.window)
 	data.scene_ubo.vp = proj * view
+	data.scene_ubo.light_space_mat = data.light_space_mat
 	data.scene_ubo.view_pos = ope_context.camera.position
 	data.scene_ubo.num_of_point_lights = ope_context.num_of_point_lights
+	data.scene_ubo.point_far_plane = POINT_SHADOW_FAR
 
 	ubo_buf := &data.scene_ubo_buffers[data.current_frame]
 	mem.copy(ubo_buf.info.pMappedData, &data.scene_ubo, size_of(SceneUBO))
@@ -1046,12 +1095,6 @@ vulkan_begin_drawing :: proc() {
 		.COLOR_ATTACHMENT_OPTIMAL,
 	)
 	vk_transition_image(cmd, data.msaa_color_image.image, .UNDEFINED, .COLOR_ATTACHMENT_OPTIMAL)
-	vk_transition_image(
-		cmd,
-		data.swapchain_images[image_index],
-		.UNDEFINED,
-		.COLOR_ATTACHMENT_OPTIMAL,
-	)
 	vk_transition_image(
 		cmd,
 		data.depth_image.image,
@@ -1092,7 +1135,6 @@ vulkan_begin_drawing :: proc() {
 
 	vk.CmdBeginRendering(cmd, &rendering_info)
 
-	// Negative viewport height flips Vulkan Y to match OpenGL NDC orientation
 	viewport := vk.Viewport {
 		x        = 0.0,
 		y        = f32(init.swapchain.vk_extent.height),
@@ -1110,7 +1152,7 @@ vulkan_begin_drawing :: proc() {
 	vk.CmdSetScissor(cmd, 0, 1, &scissor)
 	vk.CmdBindPipeline(cmd, .GRAPHICS, data.graphics_pipeline)
 
-	// Bind Set 0 (SceneUBO) once for the entire frame
+	// Bind Set 0 (SceneUBO + shadowMap + pointShadowMaps[4])
 	pool := data.frame_desc_pools[data.current_frame]
 	set0_alloc := vk.DescriptorSetAllocateInfo {
 		sType              = .DESCRIPTOR_SET_ALLOCATE_INFO,
@@ -1126,15 +1168,47 @@ vulkan_begin_drawing :: proc() {
 		offset = 0,
 		range  = size_of(SceneUBO),
 	}
-	write := vk.WriteDescriptorSet {
-		sType           = .WRITE_DESCRIPTOR_SET,
-		dstSet          = scene_set,
-		dstBinding      = 0,
-		descriptorCount = 1,
-		descriptorType  = .UNIFORM_BUFFER,
-		pBufferInfo     = &ubo_info,
+	dir_shadow_info := vk.DescriptorImageInfo {
+		sampler     = data.shadow_sampler,
+		imageView   = data.shadow_depth_image.view,
+		imageLayout = .SHADER_READ_ONLY_OPTIMAL,
 	}
-	vk.UpdateDescriptorSets(init.device.vk_device, 1, &write, 0, nil)
+	pt_shadow_infos: [MAX_POINT_LIGHTS]vk.DescriptorImageInfo
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		pt_shadow_infos[i] = vk.DescriptorImageInfo {
+			sampler     = data.shadow_sampler,
+			imageView   = data.point_shadow_images[i].view,
+			imageLayout = .SHADER_READ_ONLY_OPTIMAL,
+		}
+	}
+
+	writes := [3]vk.WriteDescriptorSet {
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = scene_set,
+			dstBinding = 0,
+			descriptorCount = 1,
+			descriptorType = .UNIFORM_BUFFER,
+			pBufferInfo = &ubo_info,
+		},
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = scene_set,
+			dstBinding = 1,
+			descriptorCount = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			pImageInfo = &dir_shadow_info,
+		},
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = scene_set,
+			dstBinding = 2,
+			descriptorCount = MAX_POINT_LIGHTS,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			pImageInfo = &pt_shadow_infos[0],
+		},
+	}
+	vk.UpdateDescriptorSets(init.device.vk_device, u32(len(writes)), &writes[0], 0, nil)
 	vk.CmdBindDescriptorSets(cmd, .GRAPHICS, data.pipeline_layout, 0, 1, &scene_set, 0, nil)
 
 	data.frame_active = true
@@ -1208,4 +1282,248 @@ vulkan_end_drawing :: proc() {
 
 vk_device :: proc() -> vk.Device {
 	return vk_context.init.device.vk_device
+}
+
+create_shadow_pipelines :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	dev := init.device.vk_device
+
+	// 1. Allocate per-frame shadow command buffers
+	cmd_alloc := vk.CommandBufferAllocateInfo {
+		sType              = .COMMAND_BUFFER_ALLOCATE_INFO,
+		commandPool        = data.command_pool,
+		level              = .PRIMARY,
+		commandBufferCount = MAX_FRAMES_IN_FLIGHT,
+	}
+	if res := vk.AllocateCommandBuffers(dev, &cmd_alloc, &data.shadow_cmd_buffers[0]);
+	   res != .SUCCESS {
+		log.fatalf("Failed to allocate shadow command buffers: [%v]", res)
+		return
+	}
+
+	// 2. Shadow Sampler (Clamp to white border)
+	sampler_info := vk.SamplerCreateInfo {
+		sType         = .SAMPLER_CREATE_INFO,
+		magFilter     = .NEAREST,
+		minFilter     = .NEAREST,
+		mipmapMode    = .NEAREST,
+		addressModeU  = .CLAMP_TO_BORDER,
+		addressModeV  = .CLAMP_TO_BORDER,
+		addressModeW  = .CLAMP_TO_EDGE,
+		borderColor   = .FLOAT_OPAQUE_WHITE,
+		maxAnisotropy = 1.0,
+		maxLod        = 1.0,
+	}
+	if res := vk.CreateSampler(dev, &sampler_info, nil, &data.shadow_sampler); res != .SUCCESS {
+		log.fatalf("Failed to create shadow sampler: [%v]", res)
+		return
+	}
+
+	// 3. Directional Depth Image + Point Shadow Cubemaps + Per-Face 2D Views
+	data.shadow_depth_image = vk_create_image(
+		SHADOW_WIDTH,
+		SHADOW_HEIGHT,
+		.D32_SFLOAT,
+		{.DEPTH_STENCIL_ATTACHMENT, .SAMPLED},
+	)
+
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		data.point_shadow_images[i] = vk_create_image(
+			SHADOW_WIDTH,
+			SHADOW_WIDTH,
+			.D32_SFLOAT,
+			{.DEPTH_STENCIL_ATTACHMENT, .SAMPLED},
+			array_layers = 6,
+			flags = {.CUBE_COMPATIBLE},
+		)
+		for face in 0 ..< 6 {
+			face_view_info := vk.ImageViewCreateInfo {
+				sType = .IMAGE_VIEW_CREATE_INFO,
+				image = data.point_shadow_images[i].image,
+				viewType = .D2,
+				format = .D32_SFLOAT,
+				subresourceRange = {
+					aspectMask = {.DEPTH},
+					baseMipLevel = 0,
+					levelCount = 1,
+					baseArrayLayer = u32(face),
+					layerCount = 1,
+				},
+			}
+			if res := vk.CreateImageView(
+				dev,
+				&face_view_info,
+				nil,
+				&data.point_shadow_face_views[i][face],
+			); res != .SUCCESS {
+				log.fatalf("Failed to create point shadow face view: [%v]", res)
+				return
+			}
+		}
+	}
+
+	// Transition all shadow images to SHADER_READ_ONLY_OPTIMAL initially so unused slots are valid
+	immediate_submit(data, proc(cmd: vk.CommandBuffer, ptr: rawptr) {
+		d := cast(^RenderData)ptr
+		vk_transition_depth_layer(
+			cmd,
+			d.shadow_depth_image.image,
+			.UNDEFINED,
+			.SHADER_READ_ONLY_OPTIMAL,
+		)
+		for i in 0 ..< MAX_POINT_LIGHTS {
+			vk_transition_depth_layer(
+				cmd,
+				d.point_shadow_images[i].image,
+				.UNDEFINED,
+				.SHADER_READ_ONLY_OPTIMAL,
+				0,
+				6,
+			)
+		}
+	})
+
+	// 4. Shared Shadow Pipeline Layout (Push Constants only)
+	push_range := vk.PushConstantRange {
+		stageFlags = {.VERTEX, .FRAGMENT},
+		offset     = 0,
+		size       = size_of(ShadowPushConstants),
+	}
+	layout_info := vk.PipelineLayoutCreateInfo {
+		sType                  = .PIPELINE_LAYOUT_CREATE_INFO,
+		pushConstantRangeCount = 1,
+		pPushConstantRanges    = &push_range,
+	}
+	if res := vk.CreatePipelineLayout(dev, &layout_info, nil, &data.shadow_pipeline_layout);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create shadow pipeline layout: [%v]", res)
+		return
+	}
+
+	// Shared Pipeline States (Position-only Vertex Input, 1x MSAA, Depth-Only)
+	binding_desc := vk.VertexInputBindingDescription {
+		binding   = 0,
+		stride    = size_of(Vertex),
+		inputRate = .VERTEX,
+	}
+	pos_attr := vk.VertexInputAttributeDescription {
+		binding  = 0,
+		location = 0,
+		format   = .R32G32B32_SFLOAT,
+		offset   = u32(offset_of(Vertex, pos)),
+	}
+	vertex_input := vk.PipelineVertexInputStateCreateInfo {
+		sType                           = .PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+		vertexBindingDescriptionCount   = 1,
+		pVertexBindingDescriptions      = &binding_desc,
+		vertexAttributeDescriptionCount = 1,
+		pVertexAttributeDescriptions    = &pos_attr,
+	}
+	input_assembly := vk.PipelineInputAssemblyStateCreateInfo {
+		sType    = .PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		topology = .TRIANGLE_LIST,
+	}
+	dynamic_states := [2]vk.DynamicState{.VIEWPORT, .SCISSOR}
+	dynamic_state := vk.PipelineDynamicStateCreateInfo {
+		sType             = .PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		dynamicStateCount = 2,
+		pDynamicStates    = &dynamic_states[0],
+	}
+	viewport_state := vk.PipelineViewportStateCreateInfo {
+		sType         = .PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+		viewportCount = 1,
+		scissorCount  = 1,
+	}
+	rasterizer := vk.PipelineRasterizationStateCreateInfo {
+		sType                   = .PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		polygonMode             = .FILL,
+		lineWidth               = 1.0,
+		cullMode                = {.BACK},
+		frontFace               = .CLOCKWISE,
+		depthBiasEnable         = true,
+		depthBiasConstantFactor = 1.25,
+		depthBiasSlopeFactor    = 1.75,
+	}
+	multisampling := vk.PipelineMultisampleStateCreateInfo {
+		sType                = .PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		rasterizationSamples = {._1},
+		minSampleShading     = 1.0,
+	}
+	depth_stencil := vk.PipelineDepthStencilStateCreateInfo {
+		sType            = .PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+		depthTestEnable  = true,
+		depthWriteEnable = true,
+		depthCompareOp   = .LESS,
+	}
+	rendering_info := vk.PipelineRenderingCreateInfo {
+		sType                 = .PIPELINE_RENDERING_CREATE_INFO,
+		depthAttachmentFormat = .D32_SFLOAT,
+	}
+
+	// 5. Directional Shadow Pipeline (Vertex-only)
+	dir_code := #load("../shaders/shadow.spv")
+	dir_module := create_shader_module(init, dir_code) or_return
+	defer vk.DestroyShaderModule(dev, dir_module, nil)
+
+	dir_stage := vk.PipelineShaderStageCreateInfo {
+		sType  = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+		stage  = {.VERTEX},
+		module = dir_module,
+		pName  = "vertMain",
+	}
+	dir_pipe_info := vk.GraphicsPipelineCreateInfo {
+		sType               = .GRAPHICS_PIPELINE_CREATE_INFO,
+		stageCount          = 1,
+		pStages             = &dir_stage,
+		pVertexInputState   = &vertex_input,
+		pInputAssemblyState = &input_assembly,
+		pViewportState      = &viewport_state,
+		pRasterizationState = &rasterizer,
+		pMultisampleState   = &multisampling,
+		pDepthStencilState  = &depth_stencil,
+		pDynamicState       = &dynamic_state,
+		layout              = data.shadow_pipeline_layout,
+		pNext               = &rendering_info,
+	}
+	if res := vk.CreateGraphicsPipelines(dev, 0, 1, &dir_pipe_info, nil, &data.shadow_pipeline);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create directional shadow pipeline: [%v]", res)
+		return
+	}
+
+	// 6. Point Shadow Pipeline (Vertex + Fragment writing SV_Depth)
+	pt_code := #load("../shaders/point_shadow.spv")
+	pt_module := create_shader_module(init, pt_code) or_return
+	defer vk.DestroyShaderModule(dev, pt_module, nil)
+
+	pt_stages := [2]vk.PipelineShaderStageCreateInfo {
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.VERTEX},
+			module = pt_module,
+			pName = "vertMain",
+		},
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.FRAGMENT},
+			module = pt_module,
+			pName = "fragMain",
+		},
+	}
+	pt_pipe_info := dir_pipe_info
+	pt_pipe_info.stageCount = 2
+	pt_pipe_info.pStages = &pt_stages[0]
+
+	if res := vk.CreateGraphicsPipelines(
+		dev,
+		0,
+		1,
+		&pt_pipe_info,
+		nil,
+		&data.point_shadow_pipeline,
+	); res != .SUCCESS {
+		log.fatalf("Failed to create point shadow pipeline: [%v]", res)
+		return
+	}
+
+	return true
 }

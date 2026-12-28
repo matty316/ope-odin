@@ -10,9 +10,11 @@ begin_render_shadow :: proc() {
 	case .OpenGL, .OpenGL3:
 		gl_begin_render_shadow(SHADOW_WIDTH, SHADOW_HEIGHT)
 	case .Vulkan:
-		break
+		vk_begin_render_shadow(SHADOW_WIDTH, SHADOW_HEIGHT)
 	case .Metal:
-		break
+		when ODIN_OS == .Darwin {
+			mtl_begin_render_shadow(SHADOW_WIDTH, SHADOW_HEIGHT)
+		}
 	}
 }
 
@@ -21,9 +23,11 @@ end_render_shadow :: proc() {
 	case .OpenGL, .OpenGL3:
 		gl_end_render_shadow()
 	case .Vulkan:
-		break
+		vk_end_render_shadow()
 	case .Metal:
-		break
+		when ODIN_OS == .Darwin {
+			mtl_end_render_shadow()
+		}
 	}
 }
 
@@ -32,9 +36,11 @@ begin_render_point_shadow :: proc(light_index: i32, face: int) {
 	case .OpenGL, .OpenGL3:
 		gl_begin_render_point_shadow(light_index, i32(face), SHADOW_WIDTH)
 	case .Vulkan:
-		break
+		vk_begin_render_point_shadow(light_index, i32(face), SHADOW_WIDTH)
 	case .Metal:
-		break
+		when ODIN_OS == .Darwin {
+			mtl_begin_render_point_shadow(light_index, i32(face), SHADOW_WIDTH)
+		}
 	}
 }
 
@@ -43,8 +49,10 @@ end_render_point_shadow :: proc() {
 	case .OpenGL, .OpenGL3:
 		gl_end_render_point_shadow()
 	case .Vulkan:
-		break
+		vk_end_render_point_shadow()
 	case .Metal:
-		break
+		when ODIN_OS == .Darwin {
+			mtl_end_render_point_shadow()
+		}
 	}
 }

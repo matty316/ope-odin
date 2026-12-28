@@ -17,10 +17,13 @@ struct PointLight {
 
 struct SceneUBO {
     float4x4 vp;
+    float4x4 light_space_mat;
     float3 view_pos;
     int numOfPointLights;
     DirLight dirLight;
     PointLight pointLights[MAX_POINT_LIGHTS];
+    float point_far_plane;
+    float3 _pad_ubo;
 };
 
 struct ObjectPushConstants {
@@ -33,6 +36,12 @@ struct ObjectPushConstants {
 
 [[vk::binding(0, 0)]]
 ConstantBuffer<SceneUBO> scene;
+
+[[vk::binding(1, 0)]]
+Sampler2D shadowMap;
+
+[[vk::binding(2, 0)]]
+SamplerCube pointShadowMaps[MAX_POINT_LIGHTS];
 
 [[vk::binding(0, 1)]]
 Sampler2D diffuseSampler;
@@ -54,6 +63,7 @@ struct VSOutput {
     [[vk::location(0)]] float3 frag_pos : TEXCOORD0;
     [[vk::location(1)]] float3 normal : TEXCOORD1;
     [[vk::location(2)]] float2 uv : TEXCOORD2;
+    [[vk::location(3)]] float4 frag_pos_light_space : TEXCOORD3;
 };
 
 [shader("vertex")]
@@ -64,10 +74,57 @@ VSOutput vertMain(VSInput input) {
     output.normal = mul(pc.normal_mat, float4(input.in_normal, 0.0)).xyz;
     output.uv = input.in_uv;
     output.pos = mul(scene.vp, worldPos);
+    output.frag_pos_light_space = mul(scene.light_space_mat, worldPos);
     return output;
 }
 
-float3 calcDirLight(DirLight light, float3 normal, float3 viewDir, float3 diffTexture, float3 specTexture) {
+float dirShadow(float4 fragPosLightSpace, float3 normal, DirLight light) {
+    float3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
+    float2 uv = projCoords.xy * 0.5 + 0.5;
+    float currentDepth = projCoords.z;
+
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || currentDepth > 1.0 || currentDepth < 0.0)
+        return 0.0;
+
+    float3 lightDir = normalize(-light.direction);
+    float bias = max(0.001 * (1.0 - dot(normal, lightDir)), 0.0002);
+
+    uint w, h;
+    shadowMap.GetDimensions(w, h);
+    float2 texelSize = 1.0 / float2(w, h);
+
+    float shadow = 0.0;
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            float pcfDepth = shadowMap.Sample(uv + float2(x, y) * texelSize).r;
+            shadow += (currentDepth - bias > pcfDepth) ? 1.0 : 0.0;
+        }
+    }
+    return shadow / 9.0;
+}
+
+float samplePointShadowMap(int index, float3 dir) {
+    switch (index) {
+        case 0: return pointShadowMaps[0].Sample(dir).r;
+        case 1: return pointShadowMaps[1].Sample(dir).r;
+        case 2: return pointShadowMaps[2].Sample(dir).r;
+        case 3: return pointShadowMaps[3].Sample(dir).r;
+    }
+    return 1.0;
+}
+
+float pointShadow(float3 fragPos, PointLight light, int index) {
+    float3 fragToLight = fragPos - light.position;
+    float currentDepth = length(fragToLight);
+    if (currentDepth >= scene.point_far_plane)
+        return 0.0;
+
+    float closestDepth = samplePointShadowMap(index, fragToLight) * scene.point_far_plane;
+    float bias = 0.05;
+    return (currentDepth - bias > closestDepth) ? 1.0 : 0.0;
+}
+
+float3 calcDirLight(DirLight light, float3 normal, float3 viewDir, float3 diffTexture, float3 specTexture, float4 fragPosLightSpace) {
     float3 lightDir = normalize(-light.direction);
     float diff = max(dot(normal, lightDir), 0.0);
     float3 halfwayDir = normalize(lightDir + viewDir);
@@ -76,10 +133,11 @@ float3 calcDirLight(DirLight light, float3 normal, float3 viewDir, float3 diffTe
     float3 ambient = light.ambient * diffTexture;
     float3 diffuse = light.diffuse * diff * diffTexture;
     float3 specular = light.specular * spec * specTexture;
-    return ambient + diffuse + specular;
+    float shadow = dirShadow(fragPosLightSpace, normal, light);
+    return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
-float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 viewDir, float3 diffTexture, float3 specTexture) {
+float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 viewDir, float3 diffTexture, float3 specTexture, int index) {
     float3 lightDir = normalize(light.position - fragPos);
     float diff = max(dot(normal, lightDir), 0.0);
     float3 halfwayDir = normalize(lightDir + viewDir);
@@ -92,7 +150,8 @@ float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 vi
     float3 ambient = light.ambient * diffTexture * attenuation;
     float3 diffuse = light.diffuse * diff * diffTexture * attenuation;
     float3 specular = light.specular * spec * specTexture * attenuation;
-    return ambient + diffuse + specular;
+    float shadow = pointShadow(fragPos, light, index);
+    return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
 [shader("fragment")]
@@ -103,10 +162,10 @@ float4 fragMain(VSOutput input) : SV_Target {
     float3 diffTexture = diffuseSampler.Sample(input.uv * pc.tiling).rgb;
     float3 specTexture = specularSampler.Sample(input.uv * pc.tiling).rgb;
 
-    float3 result = calcDirLight(scene.dirLight, norm, viewDir, diffTexture, specTexture);
+    float3 result = calcDirLight(scene.dirLight, norm, viewDir, diffTexture, specTexture, input.frag_pos_light_space);
     int count = min(scene.numOfPointLights, MAX_POINT_LIGHTS);
     for (int i = 0; i < count; i++) {
-        result += calcPointLight(scene.pointLights[i], norm, input.frag_pos, viewDir, diffTexture, specTexture);
+        result += calcPointLight(scene.pointLights[i], norm, input.frag_pos, viewDir, diffTexture, specTexture, i);
     }
 
     return float4(result, 1.0) * pc.color;

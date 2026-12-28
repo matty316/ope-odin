@@ -1,8 +1,5 @@
 package ope
 
-import "core:mem"
-import vk "vendor:vulkan"
-
 GpuDirLight :: struct {
 	direction: [3]f32,
 	_pad0:     f32,
@@ -29,10 +26,13 @@ GpuPointLight :: struct {
 
 SceneUBO :: struct {
 	vp:                  matrix[4, 4]f32,
+	light_space_mat:     matrix[4, 4]f32,
 	view_pos:            [3]f32,
 	num_of_point_lights: i32,
 	dir_light:           GpuDirLight,
 	point_lights:        [MAX_POINT_LIGHTS]GpuPointLight,
+	point_far_plane:     f32,
+	_pad_ubo:            [3]f32,
 }
 
 vk_add_dir_light :: proc(dir_light: DirLight) {
