@@ -16,7 +16,7 @@ OpenGLContext :: struct {
 
 gl_context: OpenGLContext
 
-init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
+init_opengl :: proc() -> bool {
 	gl_context.gl_ctx = sdl.GL_CreateContext(ope_context.window)
 	if gl_context.gl_ctx == nil {
 		fmt.printfln("SDL_GL_CreateContext failed: %s", sdl.GetError())

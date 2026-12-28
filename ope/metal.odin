@@ -47,7 +47,7 @@ MetalFragmentUniforms :: struct {
 	num_of_point_lights: i32,
 }
 
-init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
+init_metal :: proc() -> bool {
 	mtl_context.device = mtl.CreateSystemDefaultDevice()
 
 	fb_w, fb_h: i32

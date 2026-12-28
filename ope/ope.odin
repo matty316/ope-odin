@@ -60,21 +60,21 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	case .OpenGL:
 		fmt.println("Open GL 4.6 Selected")
 		when ODIN_OS != .Darwin {
-			ok = init_opengl(title, w, h, fullscreen)
+			ok = init_opengl()
 		} else {
 			fmt.println("ope, opengl 4.6 not supported on apple platforms. try .OpenGL3 or .Metal")
 			os.exit(1)
 		}
 	case .OpenGL3:
 		fmt.println("Open GL 3.3 Selected")
-		ok = init_opengl(title, w, h, fullscreen)
+		ok = init_opengl()
 	case .Vulkan:
 		fmt.println("Vulkan Selected")
 		ok = init_vulkan(ope_context.window)
 	case .Metal:
 		fmt.println("Metal Selected")
 		when ODIN_OS == .Darwin {
-			ok = init_metal(title, w, h, fullscreen)
+			ok = init_metal()
 		} else {
 			fmt.println("ope, metal is only available on apple platforms")
 			os.exit(1)
