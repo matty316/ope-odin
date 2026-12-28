@@ -2,6 +2,7 @@ package ope
 
 import "base:runtime"
 import "core:fmt"
+import "core:math/linalg"
 import "core:os"
 import sdl "vendor:sdl3"
 
@@ -221,6 +222,21 @@ process_inputs :: proc() {
 		if ly > DEADZONE do movement += {.Backward}
 		if lx < -DEADZONE do movement += {.Left}
 		if lx > DEADZONE do movement += {.Right}
+
+		LOOK_SENSITIVITY :: 1000.0
+		rx := f32(sdl.GetGamepadAxis(pad, .RIGHTX)) / 32767.0
+		ry := f32(sdl.GetGamepadAxis(pad, .RIGHTY)) / 32767.0
+
+		mag := linalg.length([2]f32{rx, ry})
+		if mag > DEADZONE {
+			scale := (mag - DEADZONE) / (1.0 - DEADZONE) / mag
+			rx *= scale
+			ry *= scale
+
+			xoffset := rx * LOOK_SENSITIVITY * ope_context.delta_time
+			yoffset := ry * LOOK_SENSITIVITY * ope_context.delta_time
+			process_mouse(&ope_context.camera, xoffset, yoffset)
+		}
 	}
 
 	process_keyboard(&ope_context.camera, movement, ope_context.delta_time)
