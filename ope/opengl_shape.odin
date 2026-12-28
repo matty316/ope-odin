@@ -76,31 +76,6 @@ create_buffers :: proc(vertices: []Vertex) -> u32 {
 	gl.VertexAttribPointer(2, 2, gl.FLOAT, gl.FALSE, 8 * size_of(f32), offset_of(Vertex, uv))
 	gl.EnableVertexAttribArray(2)
 
-
-	// 	gl.CreateVertexArrays(1, &vao)
-	// 	gl.CreateBuffers(1, &vbo)
-	//
-	// 	gl.NamedBufferStorage(
-	// 		vbo,
-	// 		size_of(Vertex) * len(vertices),
-	// 		raw_data(vertices),
-	// 		gl.DYNAMIC_STORAGE_BIT,
-	// 	)
-	//
-	// 	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(Vertex))
-	//
-	// 	gl.EnableVertexArrayAttrib(vao, 0)
-	// 	gl.EnableVertexArrayAttrib(vao, 1)
-	// 	gl.EnableVertexArrayAttrib(vao, 2)
-	//
-	// 	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, pos)))
-	// 	gl.VertexArrayAttribFormat(vao, 1, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, norm)))
-	// 	gl.VertexArrayAttribFormat(vao, 2, 2, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, uv)))
-	//
-	// 	gl.VertexArrayAttribBinding(vao, 0, 0)
-	// 	gl.VertexArrayAttribBinding(vao, 1, 0)
-	// 	gl.VertexArrayAttribBinding(vao, 2, 0)
-
 	return vao
 }
 
@@ -137,40 +112,6 @@ create_buffers_with_indices :: proc(vertices: []Vertex, indices: []u32) -> u32 {
 
 	gl.VertexAttribPointer(2, 2, gl.FLOAT, gl.FALSE, size_of(Vertex), offset_of(Vertex, uv))
 	gl.EnableVertexAttribArray(2)
-
-
-	// 	gl.CreateVertexArrays(1, &vao)
-	// 	gl.CreateBuffers(1, &vbo)
-	// 	gl.CreateBuffers(1, &ibo)
-	//
-	// 	gl.NamedBufferStorage(
-	// 		vbo,
-	// 		size_of(Vertex) * len(vertices),
-	// 		raw_data(vertices),
-	// 		gl.DYNAMIC_STORAGE_BIT,
-	// 	)
-	//
-	// 	gl.NamedBufferStorage(
-	// 		ibo,
-	// 		size_of(u32) * len(indices),
-	// 		raw_data(indices),
-	// 		gl.DYNAMIC_STORAGE_BIT,
-	// 	)
-	//
-	// 	gl.VertexArrayVertexBuffer(vao, 0, vbo, 0, size_of(Vertex))
-	// 	gl.VertexArrayElementBuffer(vao, ibo)
-	//
-	// 	gl.EnableVertexArrayAttrib(vao, 0)
-	// 	gl.EnableVertexArrayAttrib(vao, 1)
-	// 	gl.EnableVertexArrayAttrib(vao, 2)
-	//
-	// 	gl.VertexArrayAttribFormat(vao, 0, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, pos)))
-	// 	gl.VertexArrayAttribFormat(vao, 1, 3, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, norm)))
-	// 	gl.VertexArrayAttribFormat(vao, 2, 2, gl.FLOAT, gl.FALSE, u32(offset_of(Vertex, uv)))
-	//
-	// 	gl.VertexArrayAttribBinding(vao, 0, 0)
-	// 	gl.VertexArrayAttribBinding(vao, 1, 0)
-	// 	gl.VertexArrayAttribBinding(vao, 2, 0)
 
 	return vao
 }

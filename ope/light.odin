@@ -27,7 +27,7 @@ add_dir_light :: proc(
 	case .OpenGL, .OpenGL3:
 		gl_add_dir_light({direction, ambient, diffuse, specular})
 	case .Vulkan:
-		break
+		vk_add_dir_light({direction, ambient, diffuse, specular})
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			mtl_add_dir_light({direction, ambient, diffuse, specular})
@@ -46,7 +46,7 @@ add_point_light :: proc(
 	case .OpenGL, .OpenGL3:
 		gl_add_point_light({position, ambient, diffuse, specular, attenuation})
 	case .Vulkan:
-		break
+		vk_add_point_light({position, ambient, diffuse, specular, attenuation})
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			mtl_add_point_light({position, ambient, diffuse, specular, attenuation})

@@ -87,7 +87,7 @@ get_proj :: proc(window: ^sdl.Window) -> matrix[4, 4]f32 {
 	fov := f32(linalg.to_radians(45.0))
 
 	w, h: i32
-	sdl.GetWindowSize(window, &w, &h)
+	sdl.GetWindowSizeInPixels(window, &w, &h)
 
 	aspect := f32(w) / f32(h)
 	proj := linalg.matrix4_perspective_f32(fov, aspect, 0.1, 1000.0, true)

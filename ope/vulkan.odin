@@ -1,1 +1,1211 @@
 package ope
+
+import "base:runtime"
+import "core:fmt"
+import "core:log"
+import "core:mem"
+import "core:strings"
+
+import sdl "vendor:sdl3"
+import vk "vendor:vulkan"
+
+import vkb "../libs/vkb"
+import vma "../libs/vma"
+
+MAX_FRAMES_IN_FLIGHT :: 2
+MINIMUM_API_VERSION :: vk.API_VERSION_1_3
+MSAA_SAMPLES :: vk.SampleCountFlags{._4}
+
+Init :: struct {
+	instance:        vkb.Instance,
+	surface:         vk.SurfaceKHR,
+	physical_device: vkb.Physical_Device,
+	device:          vkb.Device,
+	swapchain:       vkb.Swapchain,
+}
+
+RenderData :: struct {
+	graphics_queue:         vk.Queue,
+	present_queue:          vk.Queue,
+	swapchain_images:       []vk.Image,
+	swapchain_image_views:  []vk.ImageView,
+	msaa_color_image:       AllocatedImage,
+	depth_image:            AllocatedImage,
+
+	// Descriptors & UBOs
+	scene_set_layout:       vk.DescriptorSetLayout, // Set 0: SceneUBO
+	material_set_layout:    vk.DescriptorSetLayout, // Set 1: diffuse + specular samplers
+	skybox_set_layout:      vk.DescriptorSetLayout, // Set 0 (skybox): cubemap sampler
+	frame_desc_pools:       [MAX_FRAMES_IN_FLIGHT]vk.DescriptorPool,
+	scene_ubo_buffers:      [MAX_FRAMES_IN_FLIGHT]AllocatedBuffer,
+	scene_ubo:              SceneUBO,
+
+	// Main & Skybox Pipelines
+	pipeline_layout:        vk.PipelineLayout,
+	graphics_pipeline:      vk.Pipeline,
+	skybox_pipeline_layout: vk.PipelineLayout,
+	skybox_pipeline:        vk.Pipeline,
+	skybox_cubemap:         VkTexture,
+	skybox_cube:            VkCube,
+
+	// Frame synchronization & active recording state
+	command_pool:           vk.CommandPool,
+	command_buffers:        []vk.CommandBuffer,
+	available_semaphores:   []vk.Semaphore,
+	finished_semaphores:    []vk.Semaphore,
+	in_flight_fences:       []vk.Fence,
+	image_in_flight:        []vk.Fence,
+	current_frame:          uint,
+	current_image_index:    u32,
+	frame_active:           bool,
+}
+
+VkContext :: struct {
+	init:      Init,
+	data:      RenderData,
+	allocator: vma.Allocator,
+}
+
+vk_context: VkContext
+
+device_initialization :: proc(init: ^Init) -> (ok: bool) {
+	vk.load_proc_addresses_global(cast(rawptr)sdl.Vulkan_GetVkGetInstanceProcAddr())
+
+	instance_builder: vkb.Instance_Builder
+	vkb.instance_builder_init(&instance_builder)
+
+	vkb.instance_builder_require_api_version(&instance_builder, MINIMUM_API_VERSION)
+
+	ext_count: u32
+	sdl_extensions := sdl.Vulkan_GetInstanceExtensions(&ext_count)
+	if sdl_extensions == nil {
+		fmt.eprintfln("Failed to get SDL Vulkan extensions: %s", sdl.GetError())
+		return
+	}
+	for i in 0 ..< ext_count {
+		vkb.instance_builder_enable_extension(&instance_builder, string(sdl_extensions[i]))
+	}
+
+	when ODIN_DEBUG {
+		info: vkb.System_Info
+		info_err := vkb.system_info_init(&info)
+		if info_err != nil {
+			fmt.eprintfln("Failed to get system info: %#v", info_err)
+			return
+		}
+		defer vkb.system_info_uninit(&info)
+
+		vkb.instance_builder_use_default_debug_messenger(&instance_builder)
+		vkb.instance_builder_request_validation_layers(&instance_builder)
+
+		VK_LAYER_LUNARG_MONITOR :: "VK_LAYER_LUNARG_monitor"
+
+		if vkb.system_info_is_layer_available(info, VK_LAYER_LUNARG_MONITOR) {
+			// Displays FPS in the application's title bar. It is only compatible with the
+			// Win32 and XCB windowing systems. Mark as not required layer.
+			// https://vulkan.lunarg.com/doc/sdk/latest/windows/monitor_layer.html
+			when ODIN_OS == .Windows || ODIN_OS == .Linux {
+				vkb.instance_builder_enable_layer(&instance_builder, VK_LAYER_LUNARG_MONITOR)
+			}
+		}
+	}
+
+	vkb_instance_err := vkb.instance_builder_build(&instance_builder, &init.instance)
+	vk.load_proc_addresses_instance(init.instance.vk_instance)
+	if vkb_instance_err != nil {
+		fmt.eprintfln("Failed to build instance: %#v", vkb_instance_err)
+		return
+	}
+	defer if !ok {
+		vkb.destroy_instance(&init.instance)
+	}
+
+	// Surface
+	surface: vk.SurfaceKHR
+	if !sdl.Vulkan_CreateSurface(ope_context.window, init.instance.vk_instance, nil, &surface) {
+		fmt.eprintfln("Failed to create Vulkan surface: %s", sdl.GetError())
+		return
+	}
+	defer if !ok {
+		vkb.destroy_surface(&init.instance, surface)
+	}
+
+	// Physical device
+	features13 := vk.PhysicalDeviceVulkan13Features {
+		sType            = .PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+		synchronization2 = true,
+		dynamicRendering = true,
+	}
+
+	features10 := vk.PhysicalDeviceFeatures {
+		samplerAnisotropy = true,
+	}
+
+	selector: vkb.Physical_Device_Selector
+	vkb.physical_device_selector_init(&selector, init.instance)
+	defer vkb.physical_device_selector_uninit(&selector)
+
+	vkb.physical_device_selector_set_minimum_version(&selector, MINIMUM_API_VERSION)
+	vkb.physical_device_selector_set_surface(&selector, surface)
+	vkb.physical_device_selector_set_required_features(&selector, features10)
+	vkb.physical_device_selector_set_required_features_13(&selector, features13)
+
+	vkb_physical_device_err := vkb.physical_device_selector_select(
+		&selector,
+		&init.physical_device,
+	)
+	if vkb_physical_device_err != nil {
+		fmt.eprintfln("Failed to select physical device: %#v", vkb_physical_device_err)
+		return
+	}
+	defer if !ok {
+		vkb.destroy_physical_device(&init.physical_device)
+	}
+
+	// Device
+	device_builder: vkb.Device_Builder
+	vkb.device_builder_init(&device_builder)
+	defer vkb.device_builder_uninit(&device_builder)
+
+	vkb_device_err := vkb.device_builder_build(
+		&device_builder,
+		&init.physical_device,
+		&init.device,
+	)
+	if vkb_device_err != nil {
+		fmt.eprintfln("Failed to get logical device: %#v", vkb_device_err)
+		return
+	}
+	vk.load_proc_addresses_device(init.device.vk_device)
+
+	init.surface = surface
+
+	//vma
+	vk_funcs := vma.create_vulkan_functions()
+
+	vma_info := vma.AllocatorCreateInfo {
+		vulkanApiVersion = MINIMUM_API_VERSION,
+		physicalDevice   = init.physical_device.vk_physical_device,
+		device           = init.device.vk_device,
+		instance         = init.instance.vk_instance,
+		pVulkanFunctions = &vk_funcs,
+	}
+	assert(vma.CreateAllocator(&vma_info, &vk_context.allocator) == .SUCCESS)
+
+	return true
+}
+
+create_swapchain :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	builder: vkb.Swapchain_Builder
+	vkb.swapchain_builder_init(&builder, init.device)
+	defer vkb.swapchain_builder_uninit(&builder)
+
+	w, h: i32
+	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
+	vkb.swapchain_builder_set_desired_extent(&builder, u32(w), u32(h))
+
+	vkb.swapchain_builder_set_old_swapchain(&builder, init.swapchain)
+	vkb.swapchain_builder_set_desired_format(
+		&builder,
+		{format = .B8G8R8A8_UNORM, colorSpace = .SRGB_NONLINEAR},
+	)
+	vkb.swapchain_builder_set_desired_present_mode(&builder, .FIFO)
+
+	swapchain: vkb.Swapchain
+	if swapchain_err := vkb.swapchain_builder_build(&builder, &swapchain); swapchain_err != nil {
+		fmt.eprintfln("Failed to build swapchain: %#v", swapchain_err)
+		return
+	}
+	if init.swapchain.vk_swapchain != {} {
+		vkb.destroy_swapchain(&init.swapchain)
+	}
+	init.swapchain = swapchain
+
+	// Populate images & image views (previously empty slices)
+	images_err: vkb.Error
+	data.swapchain_images, images_err = vkb.swapchain_get_images(init.swapchain)
+	if images_err != nil {
+		fmt.eprintfln("Failed to get swapchain images: %#v", images_err)
+		return
+	}
+
+	views_err: vkb.Error
+	if data.msaa_color_image.image != 0 {
+		vk_destroy_image(&data.msaa_color_image)
+	}
+	data.msaa_color_image = vk_create_image(
+		init.swapchain.vk_extent.width,
+		init.swapchain.vk_extent.height,
+		init.swapchain.vk_image_format,
+		{.TRANSIENT_ATTACHMENT, .COLOR_ATTACHMENT},
+		samples = MSAA_SAMPLES,
+	)
+
+	if data.depth_image.image != 0 {
+		vk_destroy_image(&data.depth_image)
+	}
+	data.depth_image = vk_create_image(
+		init.swapchain.vk_extent.width,
+		init.swapchain.vk_extent.height,
+		.D32_SFLOAT,
+		{.DEPTH_STENCIL_ATTACHMENT},
+		samples = MSAA_SAMPLES,
+	)
+
+	data.swapchain_image_views, views_err = vkb.swapchain_get_image_views(init.swapchain)
+	if views_err != nil {
+		fmt.eprintfln("Failed to get swapchain image views: %#v", views_err)
+		return
+	}
+
+	return true
+}
+
+get_queues :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	graphics_queue, graphics_queue_err := vkb.device_get_queue(init.device, .Graphics)
+	if graphics_queue_err != nil {
+		fmt.eprintfln("Failed to get graphics queue: %#v", graphics_queue_err)
+		return
+	}
+
+	present_queue, present_queue_err := vkb.device_get_queue(init.device, .Present)
+	if present_queue_err != nil {
+		fmt.eprintfln("Failed to get present queue: %#v", present_queue_err)
+		return
+	}
+
+	data.graphics_queue = graphics_queue
+	data.present_queue = present_queue
+
+	return true
+}
+
+create_shader_module :: proc(
+	init: ^Init,
+	code: []u8,
+) -> (
+	shader_module: vk.ShaderModule,
+	ok: bool,
+) {
+	vertex_module_info := vk.ShaderModuleCreateInfo {
+		sType    = .SHADER_MODULE_CREATE_INFO,
+		codeSize = len(code),
+		pCode    = cast(^u32)raw_data(code),
+	}
+
+	if res := vk.CreateShaderModule(
+		init.device.vk_device,
+		&vertex_module_info,
+		nil,
+		&shader_module,
+	); res != .SUCCESS {
+		log.fatalf("failed to create shader module: [%v]", res)
+		return
+	}
+
+	return shader_module, true
+}
+
+create_descriptors_and_ubos :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	dev := init.device.vk_device
+
+	// 1. Set 0 Layout: SceneUBO
+	scene_binding := vk.DescriptorSetLayoutBinding {
+		binding         = 0,
+		descriptorType  = .UNIFORM_BUFFER,
+		descriptorCount = 1,
+		stageFlags      = {.VERTEX, .FRAGMENT},
+	}
+	scene_layout_info := vk.DescriptorSetLayoutCreateInfo {
+		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+		bindingCount = 1,
+		pBindings    = &scene_binding,
+	}
+	if res := vk.CreateDescriptorSetLayout(dev, &scene_layout_info, nil, &data.scene_set_layout);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create scene descriptor set layout: [%v]", res)
+		return
+	}
+
+	// 2. Set 1 Layout: diffuse (0) + specular (1)
+	mat_bindings := [2]vk.DescriptorSetLayoutBinding {
+		{
+			binding = 0,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
+		{
+			binding = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
+	}
+	mat_layout_info := vk.DescriptorSetLayoutCreateInfo {
+		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+		bindingCount = 2,
+		pBindings    = &mat_bindings[0],
+	}
+	if res := vk.CreateDescriptorSetLayout(dev, &mat_layout_info, nil, &data.material_set_layout);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create material descriptor set layout: [%v]", res)
+		return
+	}
+
+	// 3. Skybox Set 0 Layout: cubemap sampler (0)
+	skybox_binding := vk.DescriptorSetLayoutBinding {
+		binding         = 0,
+		descriptorType  = .COMBINED_IMAGE_SAMPLER,
+		descriptorCount = 1,
+		stageFlags      = {.FRAGMENT},
+	}
+	skybox_layout_info := vk.DescriptorSetLayoutCreateInfo {
+		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+		bindingCount = 1,
+		pBindings    = &skybox_binding,
+	}
+	if res := vk.CreateDescriptorSetLayout(dev, &skybox_layout_info, nil, &data.skybox_set_layout);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create skybox descriptor set layout: [%v]", res)
+		return
+	}
+
+	// 4. Per-frame resettable Descriptor Pools & persistently mapped SceneUBO buffers
+	pool_sizes := [2]vk.DescriptorPoolSize {
+		{type = .UNIFORM_BUFFER, descriptorCount = 100},
+		{type = .COMBINED_IMAGE_SAMPLER, descriptorCount = 2000},
+	}
+	pool_info := vk.DescriptorPoolCreateInfo {
+		sType         = .DESCRIPTOR_POOL_CREATE_INFO,
+		maxSets       = 1024,
+		poolSizeCount = 2,
+		pPoolSizes    = &pool_sizes[0],
+	}
+
+	for i in 0 ..< MAX_FRAMES_IN_FLIGHT {
+		if res := vk.CreateDescriptorPool(dev, &pool_info, nil, &data.frame_desc_pools[i]);
+		   res != .SUCCESS {
+			log.fatalf("Failed to create frame descriptor pool: [%v]", res)
+			return
+		}
+
+		ubo_res: vk.Result
+		data.scene_ubo_buffers[i], ubo_res = vk_create_buffer(
+			size_of(SceneUBO),
+			{.UNIFORM_BUFFER},
+			{.HOST_ACCESS_SEQUENTIAL_WRITE, .MAPPED},
+		)
+		if ubo_res != .SUCCESS {
+			log.fatalf("Failed to create SceneUBO buffer: [%v]", ubo_res)
+			return
+		}
+	}
+
+	return true
+}
+
+create_graphics_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	// 1. Load SPIR-V shader module
+	shader_code := #load("../shaders/shader.spv")
+	shader_module := create_shader_module(init, shader_code) or_return
+	defer vk.DestroyShaderModule(init.device.vk_device, shader_module, nil)
+
+	vertex_stage_info := vk.PipelineShaderStageCreateInfo {
+		sType  = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+		stage  = {.VERTEX},
+		module = shader_module,
+		pName  = "vertMain",
+	}
+
+	fragment_stage_info := vk.PipelineShaderStageCreateInfo {
+		sType  = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+		stage  = {.FRAGMENT},
+		module = shader_module,
+		pName  = "fragMain",
+	}
+
+	shader_stages := []vk.PipelineShaderStageCreateInfo{vertex_stage_info, fragment_stage_info}
+
+	// 2. Dynamic state
+	dynamic_states := []vk.DynamicState{.VIEWPORT, .SCISSOR}
+	dynamic_state := vk.PipelineDynamicStateCreateInfo {
+		sType             = .PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		dynamicStateCount = u32(len(dynamic_states)),
+		pDynamicStates    = raw_data(dynamic_states),
+	}
+
+	// 3. Vertex input (pos, norm, uv)
+	binding_desc := vk.VertexInputBindingDescription {
+		binding   = 0,
+		stride    = size_of(Vertex),
+		inputRate = .VERTEX,
+	}
+
+	vert_attr_desc := []vk.VertexInputAttributeDescription {
+		{
+			binding = 0,
+			location = 0,
+			format = .R32G32B32_SFLOAT,
+			offset = u32(offset_of(Vertex, pos)),
+		},
+		{
+			binding = 0,
+			location = 1,
+			format = .R32G32B32_SFLOAT,
+			offset = u32(offset_of(Vertex, norm)),
+		},
+		{binding = 0, location = 2, format = .R32G32_SFLOAT, offset = u32(offset_of(Vertex, uv))},
+	}
+
+	vertex_input_info := vk.PipelineVertexInputStateCreateInfo {
+		sType                           = .PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+		vertexBindingDescriptionCount   = 1,
+		pVertexBindingDescriptions      = &binding_desc,
+		vertexAttributeDescriptionCount = u32(len(vert_attr_desc)),
+		pVertexAttributeDescriptions    = raw_data(vert_attr_desc),
+	}
+
+	// 4. Input assembly
+	input_assembly_info := vk.PipelineInputAssemblyStateCreateInfo {
+		sType                  = .PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		topology               = .TRIANGLE_LIST,
+		primitiveRestartEnable = false,
+	}
+
+	// 5. Viewport & scissor state (actual values set dynamically via vk.CmdSetViewport/Scissor)
+	viewport := vk.Viewport {
+		x        = 0.0,
+		y        = 0.0,
+		width    = f32(init.swapchain.vk_extent.width),
+		height   = f32(init.swapchain.vk_extent.height),
+		minDepth = 0.0,
+		maxDepth = 1.0,
+	}
+
+	scissor := vk.Rect2D {
+		offset = {0, 0},
+		extent = init.swapchain.vk_extent,
+	}
+
+	viewport_state := vk.PipelineViewportStateCreateInfo {
+		sType         = .PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+		viewportCount = 1,
+		pViewports    = &viewport,
+		scissorCount  = 1,
+		pScissors     = &scissor,
+	}
+
+	// 6. Rasterizer (CCW matches OpenGL winding when using negative viewport height)
+	rasteriser := vk.PipelineRasterizationStateCreateInfo {
+		sType                   = .PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		depthClampEnable        = false,
+		rasterizerDiscardEnable = false,
+		polygonMode             = .FILL,
+		lineWidth               = 1.0,
+		cullMode                = {.BACK},
+		frontFace               = .COUNTER_CLOCKWISE,
+		depthBiasEnable         = false,
+	}
+
+	// 7. Multisampling
+	multisampling := vk.PipelineMultisampleStateCreateInfo {
+		sType                 = .PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		sampleShadingEnable   = false,
+		rasterizationSamples  = MSAA_SAMPLES,
+		minSampleShading      = 1.0,
+		pSampleMask           = nil,
+		alphaToCoverageEnable = false,
+		alphaToOneEnable      = false,
+	}
+
+	// 8. Depth stencil state
+	depth_stencil := vk.PipelineDepthStencilStateCreateInfo {
+		sType                 = .PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+		depthTestEnable       = true,
+		depthWriteEnable      = true,
+		depthCompareOp        = .LESS,
+		depthBoundsTestEnable = false,
+		stencilTestEnable     = false,
+	}
+
+	// 9. Color blending
+	color_blend_attachment := vk.PipelineColorBlendAttachmentState {
+		colorWriteMask      = {.R, .G, .B, .A},
+		blendEnable         = true,
+		srcColorBlendFactor = .SRC_ALPHA,
+		dstColorBlendFactor = .ONE_MINUS_SRC_ALPHA,
+		colorBlendOp        = .ADD,
+		srcAlphaBlendFactor = .ONE,
+		dstAlphaBlendFactor = .ZERO,
+		alphaBlendOp        = .ADD,
+	}
+
+	color_blending := vk.PipelineColorBlendStateCreateInfo {
+		sType           = .PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+		logicOpEnable   = false,
+		logicOp         = .COPY,
+		attachmentCount = 1,
+		pAttachments    = &color_blend_attachment,
+		blendConstants  = {0.0, 0.0, 0.0, 0.0},
+	}
+
+	// 10. Pipeline layout (Set 0 = SceneUBO, Set 1 = Material Textures, Push Constants = ObjectPushConstants)
+	set_layouts := [2]vk.DescriptorSetLayout{data.scene_set_layout, data.material_set_layout}
+	push_range := vk.PushConstantRange {
+		stageFlags = {.VERTEX, .FRAGMENT},
+		offset     = 0,
+		size       = size_of(ObjectPushConstants),
+	}
+
+	pipeline_layout_info := vk.PipelineLayoutCreateInfo {
+		sType                  = .PIPELINE_LAYOUT_CREATE_INFO,
+		setLayoutCount         = u32(len(set_layouts)),
+		pSetLayouts            = &set_layouts[0],
+		pushConstantRangeCount = 1,
+		pPushConstantRanges    = &push_range,
+	}
+
+	if res := vk.CreatePipelineLayout(
+		init.device.vk_device,
+		&pipeline_layout_info,
+		nil,
+		&data.pipeline_layout,
+	); res != .SUCCESS {
+		log.fatalf("Failed to create pipeline layout: [%v]", res)
+		return
+	}
+
+	// 11. Dynamic rendering formats (color + D32_SFLOAT depth)
+	rendering_info := vk.PipelineRenderingCreateInfo {
+		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
+		colorAttachmentCount    = 1,
+		pColorAttachmentFormats = &init.swapchain.vk_image_format,
+		depthAttachmentFormat   = .D32_SFLOAT,
+	}
+
+	// 12. Create graphics pipeline
+	pipeline_info := vk.GraphicsPipelineCreateInfo {
+		sType               = .GRAPHICS_PIPELINE_CREATE_INFO,
+		stageCount          = u32(len(shader_stages)),
+		pStages             = raw_data(shader_stages),
+		pVertexInputState   = &vertex_input_info,
+		pInputAssemblyState = &input_assembly_info,
+		pViewportState      = &viewport_state,
+		pRasterizationState = &rasteriser,
+		pMultisampleState   = &multisampling,
+		pDepthStencilState  = &depth_stencil,
+		pColorBlendState    = &color_blending,
+		pDynamicState       = &dynamic_state,
+		layout              = data.pipeline_layout,
+		renderPass          = 0,
+		pNext               = &rendering_info,
+	}
+
+	if res := vk.CreateGraphicsPipelines(
+		init.device.vk_device,
+		0,
+		1,
+		&pipeline_info,
+		nil,
+		&data.graphics_pipeline,
+	); res != .SUCCESS {
+		log.fatalf("Failed to create graphics pipeline: [%v]", res)
+		return
+	}
+
+	return true
+}
+
+create_skybox_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	skybox_code := #load("../shaders/skybox.spv")
+	skybox_module := create_shader_module(init, skybox_code) or_return
+	defer vk.DestroyShaderModule(init.device.vk_device, skybox_module, nil)
+
+	shader_stages := [2]vk.PipelineShaderStageCreateInfo {
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.VERTEX},
+			module = skybox_module,
+			pName = "vertMain",
+		},
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.FRAGMENT},
+			module = skybox_module,
+			pName = "fragMain",
+		},
+	}
+
+	// Only position attribute (location = 0) needed from Vertex
+	binding_desc := vk.VertexInputBindingDescription {
+		binding   = 0,
+		stride    = size_of(Vertex),
+		inputRate = .VERTEX,
+	}
+	pos_attr_desc := vk.VertexInputAttributeDescription {
+		binding  = 0,
+		location = 0,
+		format   = .R32G32B32_SFLOAT,
+		offset   = u32(offset_of(Vertex, pos)),
+	}
+	vertex_input_info := vk.PipelineVertexInputStateCreateInfo {
+		sType                           = .PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+		vertexBindingDescriptionCount   = 1,
+		pVertexBindingDescriptions      = &binding_desc,
+		vertexAttributeDescriptionCount = 1,
+		pVertexAttributeDescriptions    = &pos_attr_desc,
+	}
+
+	input_assembly_info := vk.PipelineInputAssemblyStateCreateInfo {
+		sType    = .PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		topology = .TRIANGLE_LIST,
+	}
+
+	dynamic_states := [2]vk.DynamicState{.VIEWPORT, .SCISSOR}
+	dynamic_state := vk.PipelineDynamicStateCreateInfo {
+		sType             = .PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		dynamicStateCount = 2,
+		pDynamicStates    = &dynamic_states[0],
+	}
+
+	viewport_state := vk.PipelineViewportStateCreateInfo {
+		sType         = .PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+		viewportCount = 1,
+		scissorCount  = 1,
+	}
+
+	// Cull disabled (matches gl.Disable(gl.CULL_FACE))
+	rasteriser := vk.PipelineRasterizationStateCreateInfo {
+		sType       = .PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		polygonMode = .FILL,
+		lineWidth   = 1.0,
+		cullMode    = {},
+		frontFace   = .COUNTER_CLOCKWISE,
+	}
+
+	multisampling := vk.PipelineMultisampleStateCreateInfo {
+		sType                = .PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		rasterizationSamples = MSAA_SAMPLES,
+		minSampleShading     = 1.0,
+	}
+
+	// LEQUAL + no depth write (matches gl.DepthFunc(gl.LEQUAL) & gl.DepthMask(gl.FALSE))
+	depth_stencil := vk.PipelineDepthStencilStateCreateInfo {
+		sType            = .PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+		depthTestEnable  = true,
+		depthWriteEnable = false,
+		depthCompareOp   = .LESS_OR_EQUAL,
+	}
+
+	color_blend_attachment := vk.PipelineColorBlendAttachmentState {
+		colorWriteMask = {.R, .G, .B, .A},
+		blendEnable    = false,
+	}
+	color_blending := vk.PipelineColorBlendStateCreateInfo {
+		sType           = .PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+		attachmentCount = 1,
+		pAttachments    = &color_blend_attachment,
+	}
+
+	// Push constant for skybox_vp (mat4) + Set 0 for cubemap sampler
+	push_range := vk.PushConstantRange {
+		stageFlags = {.VERTEX},
+		offset     = 0,
+		size       = size_of(matrix[4, 4]f32),
+	}
+	layout_info := vk.PipelineLayoutCreateInfo {
+		sType                  = .PIPELINE_LAYOUT_CREATE_INFO,
+		setLayoutCount         = 1,
+		pSetLayouts            = &data.skybox_set_layout,
+		pushConstantRangeCount = 1,
+		pPushConstantRanges    = &push_range,
+	}
+	if res := vk.CreatePipelineLayout(
+		init.device.vk_device,
+		&layout_info,
+		nil,
+		&data.skybox_pipeline_layout,
+	); res != .SUCCESS {
+		log.fatalf("Failed to create skybox pipeline layout: [%v]", res)
+		return
+	}
+
+	rendering_info := vk.PipelineRenderingCreateInfo {
+		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
+		colorAttachmentCount    = 1,
+		pColorAttachmentFormats = &init.swapchain.vk_image_format,
+		depthAttachmentFormat   = .D32_SFLOAT,
+	}
+
+	pipeline_info := vk.GraphicsPipelineCreateInfo {
+		sType               = .GRAPHICS_PIPELINE_CREATE_INFO,
+		stageCount          = 2,
+		pStages             = &shader_stages[0],
+		pVertexInputState   = &vertex_input_info,
+		pInputAssemblyState = &input_assembly_info,
+		pViewportState      = &viewport_state,
+		pRasterizationState = &rasteriser,
+		pMultisampleState   = &multisampling,
+		pDepthStencilState  = &depth_stencil,
+		pColorBlendState    = &color_blending,
+		pDynamicState       = &dynamic_state,
+		layout              = data.skybox_pipeline_layout,
+		pNext               = &rendering_info,
+	}
+
+	if res := vk.CreateGraphicsPipelines(
+		init.device.vk_device,
+		0,
+		1,
+		&pipeline_info,
+		nil,
+		&data.skybox_pipeline,
+	); res != .SUCCESS {
+		log.fatalf("Failed to create skybox pipeline: [%v]", res)
+		return
+	}
+
+	return true
+}
+
+
+create_command_pool :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	queue_family_index, queue_family_index_err := vkb.device_get_queue_index(
+		init.device,
+		.Graphics,
+	)
+	if queue_family_index_err != nil {
+		fmt.eprintfln("Failed to get queue index: %#v", queue_family_index_err)
+		return
+	}
+
+	create_info := vk.CommandPoolCreateInfo {
+		sType            = .COMMAND_POOL_CREATE_INFO,
+		flags            = {.RESET_COMMAND_BUFFER},
+		queueFamilyIndex = queue_family_index,
+	}
+
+	if res := vk.CreateCommandPool(init.device.vk_device, &create_info, nil, &data.command_pool);
+	   res != .SUCCESS {
+		log.fatalf("Failed to create command pool: [%v]", res)
+		return
+	}
+
+	return true
+}
+
+create_command_buffers :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	data.command_buffers = make([]vk.CommandBuffer, len(data.swapchain_images))
+	defer if !ok {delete(data.command_buffers)}
+
+	allocate_info := vk.CommandBufferAllocateInfo {
+		sType              = .COMMAND_BUFFER_ALLOCATE_INFO,
+		commandPool        = data.command_pool,
+		level              = .PRIMARY,
+		commandBufferCount = u32(len(data.command_buffers)),
+	}
+
+	if res := vk.AllocateCommandBuffers(
+		init.device.vk_device,
+		&allocate_info,
+		raw_data(data.command_buffers),
+	); res != .SUCCESS {
+		log.fatalf("Failed to allocate command buffers: [%v]", res)
+		return
+	}
+
+	return true
+}
+
+create_sync_objects :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	data.available_semaphores = make([]vk.Semaphore, MAX_FRAMES_IN_FLIGHT)
+	data.finished_semaphores = make([]vk.Semaphore, init.swapchain.image_count)
+	data.in_flight_fences = make([]vk.Fence, MAX_FRAMES_IN_FLIGHT)
+	data.image_in_flight = make([]vk.Fence, init.swapchain.image_count)
+
+	semaphore_info := vk.SemaphoreCreateInfo {
+		sType = .SEMAPHORE_CREATE_INFO,
+	}
+
+	fence_info := vk.FenceCreateInfo {
+		sType = .FENCE_CREATE_INFO,
+		flags = {.SIGNALED},
+	}
+
+	for i in 0 ..< init.swapchain.image_count {
+		if res := vk.CreateSemaphore(
+			init.device.vk_device,
+			&semaphore_info,
+			nil,
+			&data.finished_semaphores[i],
+		); res != .SUCCESS {
+			log.errorf("failed to create synchronization objects for a frame: [%v]", res)
+			return
+		}
+	}
+
+	for i in 0 ..< MAX_FRAMES_IN_FLIGHT {
+		if res := vk.CreateSemaphore(
+			init.device.vk_device,
+			&semaphore_info,
+			nil,
+			&data.available_semaphores[i],
+		); res != .SUCCESS {
+			log.errorf("failed to create synchronization objects for a frame: [%v]", res)
+			return
+		}
+
+		if res := vk.CreateFence(
+			init.device.vk_device,
+			&fence_info,
+			nil,
+			&data.in_flight_fences[i],
+		); res != .SUCCESS {
+			log.errorf("Failed to create \"in_flight\" fence: [%v]", res)
+			return
+		}
+	}
+
+	return true
+}
+
+recreate_swapchain :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	vk.DeviceWaitIdle(init.device.vk_device)
+
+	vk.DestroyCommandPool(init.device.vk_device, data.command_pool, nil)
+
+	delete(data.command_buffers)
+
+	vkb.swapchain_destroy_image_views(init.swapchain, data.swapchain_image_views)
+	delete(data.swapchain_images)
+	delete(data.swapchain_image_views)
+
+	if !create_swapchain(init, data) {return}
+	if !create_command_pool(init, data) {return}
+	if !create_command_buffers(init, data) {return}
+
+	return true
+}
+
+vulkan_cleanup :: proc() {
+	init := &vk_context.init
+	data := &vk_context.data
+
+	// Wait for all operations to complete before cleanup
+	vk.DeviceWaitIdle(init.device.vk_device)
+
+	// Destroy synchronization objects
+	for i in 0 ..< init.swapchain.image_count {
+		vk.DestroySemaphore(init.device.vk_device, data.finished_semaphores[i], nil)
+	}
+	for i in 0 ..< MAX_FRAMES_IN_FLIGHT {
+		vk.DestroySemaphore(init.device.vk_device, data.available_semaphores[i], nil)
+		vk.DestroyFence(init.device.vk_device, data.in_flight_fences[i], nil)
+	}
+	delete(data.finished_semaphores)
+	delete(data.available_semaphores)
+	delete(data.in_flight_fences)
+	delete(data.image_in_flight)
+
+	// Destroy command pool (this automatically frees command buffers)
+	vk.DestroyCommandPool(init.device.vk_device, data.command_pool, nil)
+	delete(data.command_buffers)
+
+	// Destroy skybox resources (if created)
+	vk_destroy_texture(&data.skybox_cubemap)
+	vk_destroy_buffer(vk_context.allocator, &data.skybox_cube.vertex_buffer)
+	vk_destroy_buffer(vk_context.allocator, &data.skybox_cube.index_buffer)
+
+	// Destroy pipelines & layouts
+	vk.DestroyPipeline(init.device.vk_device, data.skybox_pipeline, nil)
+	vk.DestroyPipelineLayout(init.device.vk_device, data.skybox_pipeline_layout, nil)
+	vk.DestroyPipeline(init.device.vk_device, data.graphics_pipeline, nil)
+	vk.DestroyPipelineLayout(init.device.vk_device, data.pipeline_layout, nil)
+
+	// Destroy descriptors & SceneUBO buffers
+	for i in 0 ..< MAX_FRAMES_IN_FLIGHT {
+		vk.DestroyDescriptorPool(init.device.vk_device, data.frame_desc_pools[i], nil)
+		vk_destroy_buffer(vk_context.allocator, &data.scene_ubo_buffers[i])
+	}
+	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.scene_set_layout, nil)
+	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.material_set_layout, nil)
+	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.skybox_set_layout, nil)
+
+	// Destroy depth image & swapchain
+	vk_destroy_image(&data.msaa_color_image)
+	vk_destroy_image(&data.depth_image)
+	vkb.swapchain_destroy_image_views(init.swapchain, data.swapchain_image_views)
+	delete(data.swapchain_image_views)
+	delete(data.swapchain_images)
+	vkb.destroy_swapchain(&init.swapchain)
+
+	// Destroy VMA allocator BEFORE destroying the logical device
+	vma.DestroyAllocator(vk_context.allocator)
+
+	// Destroy device and instance
+	vkb.destroy_device(&init.device)
+	vkb.destroy_physical_device(&init.physical_device)
+	vkb.destroy_surface(&init.instance, init.surface)
+	vkb.destroy_instance(&init.instance)
+}
+
+init_vulkan :: proc(window: ^sdl.Window) -> (ok: bool) {
+	vk_init := &vk_context.init
+	vk_render_data := &vk_context.data
+
+	if !device_initialization(vk_init) {return}
+	if !create_swapchain(vk_init, vk_render_data) {return}
+	if !get_queues(vk_init, vk_render_data) {return}
+	if !create_descriptors_and_ubos(vk_init, vk_render_data) {return}
+	if !create_graphics_pipeline(vk_init, vk_render_data) {return}
+	if !create_skybox_pipeline(vk_init, vk_render_data) {return}
+	if !create_command_pool(vk_init, vk_render_data) {return}
+	if !create_command_buffers(vk_init, vk_render_data) {return}
+	if !create_sync_objects(vk_init, vk_render_data) {return}
+	return true
+}
+
+vulkan_begin_drawing :: proc() {
+	now := sdl.GetPerformanceCounter()
+	ope_context.delta_time =
+		f32(now - ope_context.last_counter) / f32(sdl.GetPerformanceFrequency())
+	ope_context.last_counter = now
+
+	process_inputs()
+
+	w, h: i32
+	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
+	if w <= 0 || h <= 0 do return
+
+	init := &vk_context.init
+	data := &vk_context.data
+
+	vk.WaitForFences(
+		init.device.vk_device,
+		1,
+		&data.in_flight_fences[data.current_frame],
+		true,
+		max(u64),
+	)
+
+	image_index: u32 = 0
+	if res := vk.AcquireNextImageKHR(
+		init.device.vk_device,
+		init.swapchain.vk_swapchain,
+		max(u64),
+		data.available_semaphores[data.current_frame],
+		0,
+		&image_index,
+	); res == .ERROR_OUT_OF_DATE_KHR {
+		recreate_swapchain(init, data)
+		return
+	} else if res != .SUCCESS && res != .SUBOPTIMAL_KHR {
+		log.errorf("Failed to acquire swap chain image: [%v]", res)
+		return
+	}
+
+	if data.image_in_flight[image_index] != 0 {
+		vk.WaitForFences(
+			init.device.vk_device,
+			1,
+			&data.image_in_flight[image_index],
+			true,
+			max(u64),
+		)
+	}
+	data.image_in_flight[image_index] = data.in_flight_fences[data.current_frame]
+	data.current_image_index = image_index
+
+	// Reset per-frame descriptor pool & update Scene UBO
+	vk.ResetDescriptorPool(init.device.vk_device, data.frame_desc_pools[data.current_frame], {})
+
+	view := get_view(&ope_context.camera)
+	proj := get_proj(ope_context.window) // Uses z_zero_to_one [0, 1] for Vulkan
+	data.scene_ubo.vp = proj * view
+	data.scene_ubo.view_pos = ope_context.camera.position
+	data.scene_ubo.num_of_point_lights = ope_context.num_of_point_lights
+
+	ubo_buf := &data.scene_ubo_buffers[data.current_frame]
+	mem.copy(ubo_buf.info.pMappedData, &data.scene_ubo, size_of(SceneUBO))
+
+	// Begin dynamic command buffer recording
+	cmd := data.command_buffers[image_index]
+	vk.ResetCommandBuffer(cmd, {})
+	begin_info := vk.CommandBufferBeginInfo {
+		sType = .COMMAND_BUFFER_BEGIN_INFO,
+		flags = {.ONE_TIME_SUBMIT},
+	}
+	assert(vk.BeginCommandBuffer(cmd, &begin_info) == .SUCCESS)
+
+	// Transition swapchain color & depth images
+	vk_transition_image(
+		cmd,
+		data.swapchain_images[image_index],
+		.UNDEFINED,
+		.COLOR_ATTACHMENT_OPTIMAL,
+	)
+	vk_transition_image(cmd, data.msaa_color_image.image, .UNDEFINED, .COLOR_ATTACHMENT_OPTIMAL)
+	vk_transition_image(
+		cmd,
+		data.swapchain_images[image_index],
+		.UNDEFINED,
+		.COLOR_ATTACHMENT_OPTIMAL,
+	)
+	vk_transition_image(
+		cmd,
+		data.depth_image.image,
+		.UNDEFINED,
+		.DEPTH_ATTACHMENT_OPTIMAL,
+		{.DEPTH},
+	)
+
+	color_attachment := vk.RenderingAttachmentInfo {
+		sType = .RENDERING_ATTACHMENT_INFO,
+		imageView = data.msaa_color_image.view,
+		imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+		resolveMode = {.AVERAGE},
+		resolveImageView = data.swapchain_image_views[image_index],
+		resolveImageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+		loadOp = .CLEAR,
+		storeOp = .DONT_CARE,
+		clearValue = {color = {float32 = {0.2, 0.3, 0.3, 1.0}}},
+	}
+
+	depth_attachment := vk.RenderingAttachmentInfo {
+		sType = .RENDERING_ATTACHMENT_INFO,
+		imageView = data.depth_image.view,
+		imageLayout = .DEPTH_ATTACHMENT_OPTIMAL,
+		loadOp = .CLEAR,
+		storeOp = .DONT_CARE,
+		clearValue = {depthStencil = {depth = 1.0, stencil = 0}},
+	}
+
+	rendering_info := vk.RenderingInfo {
+		sType = .RENDERING_INFO,
+		renderArea = {offset = {0, 0}, extent = init.swapchain.vk_extent},
+		layerCount = 1,
+		colorAttachmentCount = 1,
+		pColorAttachments = &color_attachment,
+		pDepthAttachment = &depth_attachment,
+	}
+
+	vk.CmdBeginRendering(cmd, &rendering_info)
+
+	// Negative viewport height flips Vulkan Y to match OpenGL NDC orientation
+	viewport := vk.Viewport {
+		x        = 0.0,
+		y        = f32(init.swapchain.vk_extent.height),
+		width    = f32(init.swapchain.vk_extent.width),
+		height   = -f32(init.swapchain.vk_extent.height),
+		minDepth = 0.0,
+		maxDepth = 1.0,
+	}
+	scissor := vk.Rect2D {
+		offset = {0, 0},
+		extent = init.swapchain.vk_extent,
+	}
+
+	vk.CmdSetViewport(cmd, 0, 1, &viewport)
+	vk.CmdSetScissor(cmd, 0, 1, &scissor)
+	vk.CmdBindPipeline(cmd, .GRAPHICS, data.graphics_pipeline)
+
+	// Bind Set 0 (SceneUBO) once for the entire frame
+	pool := data.frame_desc_pools[data.current_frame]
+	set0_alloc := vk.DescriptorSetAllocateInfo {
+		sType              = .DESCRIPTOR_SET_ALLOCATE_INFO,
+		descriptorPool     = pool,
+		descriptorSetCount = 1,
+		pSetLayouts        = &data.scene_set_layout,
+	}
+	scene_set: vk.DescriptorSet
+	assert(vk.AllocateDescriptorSets(init.device.vk_device, &set0_alloc, &scene_set) == .SUCCESS)
+
+	ubo_info := vk.DescriptorBufferInfo {
+		buffer = ubo_buf.buffer,
+		offset = 0,
+		range  = size_of(SceneUBO),
+	}
+	write := vk.WriteDescriptorSet {
+		sType           = .WRITE_DESCRIPTOR_SET,
+		dstSet          = scene_set,
+		dstBinding      = 0,
+		descriptorCount = 1,
+		descriptorType  = .UNIFORM_BUFFER,
+		pBufferInfo     = &ubo_info,
+	}
+	vk.UpdateDescriptorSets(init.device.vk_device, 1, &write, 0, nil)
+	vk.CmdBindDescriptorSets(cmd, .GRAPHICS, data.pipeline_layout, 0, 1, &scene_set, 0, nil)
+
+	data.frame_active = true
+}
+
+vulkan_end_drawing :: proc() {
+	init := &vk_context.init
+	data := &vk_context.data
+
+	if data.frame_active {
+		data.frame_active = false
+		image_index := data.current_image_index
+		cmd := data.command_buffers[image_index]
+
+		vk.CmdEndRendering(cmd)
+		vk_transition_image(
+			cmd,
+			data.swapchain_images[image_index],
+			.COLOR_ATTACHMENT_OPTIMAL,
+			.PRESENT_SRC_KHR,
+		)
+		assert(vk.EndCommandBuffer(cmd) == .SUCCESS)
+
+		wait_semaphores := []vk.Semaphore{data.available_semaphores[data.current_frame]}
+		signal_semaphores := []vk.Semaphore{data.finished_semaphores[image_index]}
+		wait_stage := vk.PipelineStageFlags{.COLOR_ATTACHMENT_OUTPUT}
+
+		submit_info := vk.SubmitInfo {
+			sType                = .SUBMIT_INFO,
+			waitSemaphoreCount   = 1,
+			pWaitSemaphores      = raw_data(wait_semaphores),
+			pWaitDstStageMask    = &wait_stage,
+			commandBufferCount   = 1,
+			pCommandBuffers      = &cmd,
+			signalSemaphoreCount = 1,
+			pSignalSemaphores    = raw_data(signal_semaphores),
+		}
+
+		vk.ResetFences(init.device.vk_device, 1, &data.in_flight_fences[data.current_frame])
+		if res := vk.QueueSubmit(
+			data.graphics_queue,
+			1,
+			&submit_info,
+			data.in_flight_fences[data.current_frame],
+		); res != .SUCCESS {
+			log.errorf("failed to submit draw command buffer: [%v]", res)
+		}
+
+		swapchains := []vk.SwapchainKHR{init.swapchain.vk_swapchain}
+		present_info := vk.PresentInfoKHR {
+			sType              = .PRESENT_INFO_KHR,
+			waitSemaphoreCount = 1,
+			pWaitSemaphores    = raw_data(signal_semaphores),
+			swapchainCount     = 1,
+			pSwapchains        = raw_data(swapchains),
+			pImageIndices      = &image_index,
+		}
+
+		if res := vk.QueuePresentKHR(data.present_queue, &present_info);
+		   res == .ERROR_OUT_OF_DATE_KHR || res == .SUBOPTIMAL_KHR {
+			recreate_swapchain(init, data)
+		} else if res != .SUCCESS {
+			log.errorf("failed to present swapchain image: [%v]", res)
+		}
+
+		data.current_frame = (data.current_frame + 1) % MAX_FRAMES_IN_FLIGHT
+	}
+
+	poll_events()
+}
+
+vk_device :: proc() -> vk.Device {
+	return vk_context.init.device.vk_device
+}

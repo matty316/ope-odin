@@ -1,0 +1,211 @@
+package ope
+
+import "core:math/linalg"
+import vk "vendor:vulkan"
+
+VkTriangle :: struct {
+	vertex_buffer: AllocatedBuffer,
+	vertex_count:  u32,
+}
+
+VkQuad :: struct {
+	vertex_buffer: AllocatedBuffer,
+	index_buffer:  AllocatedBuffer,
+	index_count:   u32,
+}
+
+VkCube :: struct {
+	vertex_buffer: AllocatedBuffer,
+	index_buffer:  AllocatedBuffer,
+	index_count:   u32,
+}
+
+allocate_vertex_buffer :: proc(vertices: []Vertex) -> AllocatedBuffer {
+	size := vk.DeviceSize(size_of(Vertex) * len(vertices))
+	return upload_gpu_buffer(raw_data(vertices), size, {.VERTEX_BUFFER})
+}
+
+allocate_index_buffer :: proc(indices: []u32) -> AllocatedBuffer {
+	size := vk.DeviceSize(size_of(u32) * len(indices))
+	return upload_gpu_buffer(raw_data(indices), size, {.INDEX_BUFFER})
+}
+
+vk_init_triangle :: proc() -> VkTriangle {
+	return VkTriangle {
+		vertex_buffer = allocate_vertex_buffer(triangle_vertices),
+		vertex_count = u32(len(triangle_vertices)),
+	}
+}
+
+vk_init_quad :: proc() -> VkQuad {
+	return VkQuad {
+		vertex_buffer = allocate_vertex_buffer(quad_vertices),
+		index_buffer = allocate_index_buffer(quad_indices),
+		index_count = u32(len(quad_indices)),
+	}
+}
+
+vk_init_cube :: proc() -> VkCube {
+	return VkCube {
+		vertex_buffer = allocate_vertex_buffer(cube_vertices),
+		index_buffer = allocate_index_buffer(cube_indices),
+		index_count = u32(len(cube_indices)),
+	}
+}
+
+ObjectPushConstants :: struct {
+	model:      matrix[4, 4]f32,
+	normal_mat: matrix[4, 4]f32,
+	color:      Color,
+	tiling:     f32,
+	shininess:  f32,
+}
+
+vk_push_object_data :: proc(
+	cmd: vk.CommandBuffer,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+) {
+	model_mat := get_model(position, rotation, angle, scale)
+	normal_mat := linalg.matrix4_inverse_transpose_f32(model_mat)
+
+	pc := ObjectPushConstants {
+		model      = model_mat,
+		normal_mat = normal_mat,
+		color      = color,
+		tiling     = tiling,
+		shininess  = shininess,
+	}
+
+	vk.CmdPushConstants(
+		cmd,
+		vk_context.data.pipeline_layout,
+		{.VERTEX, .FRAGMENT},
+		0,
+		size_of(ObjectPushConstants),
+		&pc,
+	)
+}
+vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTexture) {
+	data := &vk_context.data
+	pool := data.frame_desc_pools[data.current_frame]
+
+	alloc_info := vk.DescriptorSetAllocateInfo {
+		sType              = .DESCRIPTOR_SET_ALLOCATE_INFO,
+		descriptorPool     = pool,
+		descriptorSetCount = 1,
+		pSetLayouts        = &data.material_set_layout,
+	}
+	mat_set: vk.DescriptorSet
+	assert(vk.AllocateDescriptorSets(vk_device(), &alloc_info, &mat_set) == .SUCCESS)
+
+	img_infos := [2]vk.DescriptorImageInfo {
+		{
+			sampler = diffuse.sampler,
+			imageView = diffuse.img.view,
+			imageLayout = .SHADER_READ_ONLY_OPTIMAL,
+		},
+		{
+			sampler = specular.sampler,
+			imageView = specular.img.view,
+			imageLayout = .SHADER_READ_ONLY_OPTIMAL,
+		},
+	}
+
+	writes := [2]vk.WriteDescriptorSet {
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = mat_set,
+			dstBinding = 0,
+			descriptorCount = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			pImageInfo = &img_infos[0],
+		},
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = mat_set,
+			dstBinding = 1,
+			descriptorCount = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			pImageInfo = &img_infos[1],
+		},
+	}
+	vk.UpdateDescriptorSets(vk_device(), 2, &writes[0], 0, nil)
+	vk.CmdBindDescriptorSets(cmd, .GRAPHICS, data.pipeline_layout, 1, 1, &mat_set, 0, nil)
+}
+
+vk_draw_triangle :: proc(
+	triangle: ^VkTriangle,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: VkTexture,
+	specular: VkTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+) {
+	if !vk_context.data.frame_active do return
+	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
+
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_bind_material_textures(cmd, diffuse, specular)
+
+	offsets := [1]vk.DeviceSize{0}
+	vk.CmdBindVertexBuffers(cmd, 0, 1, &triangle.vertex_buffer.buffer, &offsets[0])
+	vk.CmdDraw(cmd, triangle.vertex_count, 1, 0, 0)
+}
+
+vk_draw_quad :: proc(
+	quad: ^VkQuad,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: VkTexture,
+	specular: VkTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+) {
+	if !vk_context.data.frame_active do return
+	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
+
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_bind_material_textures(cmd, diffuse, specular)
+
+	offsets := [1]vk.DeviceSize{0}
+	vk.CmdBindVertexBuffers(cmd, 0, 1, &quad.vertex_buffer.buffer, &offsets[0])
+	vk.CmdBindIndexBuffer(cmd, quad.index_buffer.buffer, 0, .UINT32)
+	vk.CmdDrawIndexed(cmd, quad.index_count, 1, 0, 0, 0)
+}
+
+vk_draw_cube :: proc(
+	cube: ^VkCube,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: VkTexture,
+	specular: VkTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+) {
+	if !vk_context.data.frame_active do return
+	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
+
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_bind_material_textures(cmd, diffuse, specular)
+
+	offsets := [1]vk.DeviceSize{0}
+	vk.CmdBindVertexBuffers(cmd, 0, 1, &cube.vertex_buffer.buffer, &offsets[0])
+	vk.CmdBindIndexBuffer(cmd, cube.index_buffer.buffer, 0, .UINT32)
+	vk.CmdDrawIndexed(cmd, cube.index_count, 1, 0, 0, 0)
+}

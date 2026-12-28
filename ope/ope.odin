@@ -67,7 +67,7 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 		fmt.println("Open GL 3.3 Selected")
 		ok = init_opengl(title, w, h, fullscreen)
 	case .Vulkan:
-		ok = false
+		ok = init_vulkan(ope_context.window)
 	case .Metal:
 		fmt.println("Metal Selected")
 		when ODIN_OS == .Darwin {
@@ -134,7 +134,7 @@ begin_drawing :: proc() {
 	case .OpenGL, .OpenGL3:
 		opengl_begin_drawing()
 	case .Vulkan:
-		break
+		vulkan_begin_drawing()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			metal_begin_drawing()
@@ -150,7 +150,7 @@ end_drawing :: proc() {
 	case .OpenGL, .OpenGL3:
 		opengl_end_drawing()
 	case .Vulkan:
-		break
+		vulkan_end_drawing()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			metal_end_drawing()
@@ -166,7 +166,7 @@ cleanup :: proc() {
 	case .OpenGL, .OpenGL3:
 	//todo
 	case .Vulkan:
-		break
+		vulkan_cleanup()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			//todo

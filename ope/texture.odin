@@ -6,10 +6,12 @@ when ODIN_OS == .Darwin {
 	Texture :: union {
 		MetalTexture,
 		OpenGLTexture,
+		VkTexture,
 	}
 } else {
 	Texture :: union {
 		OpenGLTexture,
+		VkTexture,
 	}
 }
 
@@ -20,7 +22,7 @@ load_texture :: proc(path: cstring) -> Texture {
 	case .OpenGL3:
 		return gl_load_texture(path)
 	case .Vulkan:
-		break
+		return vk_load_texture(path)
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			return mtl_load_texture(path)
@@ -36,6 +38,7 @@ load_cubemap :: proc(paths: [6]cstring) -> Texture {
 	case .OpenGL3:
 		return gl_load_cubemap(paths)
 	case .Vulkan:
+		return vk_load_cubemap(paths)
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			return mtl_load_cubemap(paths)

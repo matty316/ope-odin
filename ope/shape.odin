@@ -12,20 +12,24 @@ when ODIN_OS == .Darwin {
 	Triangle :: union {
 		OpenGLTriangle,
 		MetalTriangle,
+		VkTriangle,
 	}
 } else {
 	Triangle :: union {
 		OpenGLTriangle,
+		VkTriangle,
 	}
 }
 when ODIN_OS == .Darwin {
 	Quad :: union {
 		OpenGLQuad,
 		MetalQuad,
+		VkQuad,
 	}
 } else {
 	Quad :: union {
 		OpenGLQuad,
+		VkQuad,
 	}
 }
 
@@ -33,10 +37,12 @@ when ODIN_OS == .Darwin {
 	Cube :: union {
 		OpenGLCube,
 		MetalCube,
+		VkCube,
 	}
 } else {
 	Cube :: union {
 		OpenGLCube,
+		VkCube,
 	}
 }
 
@@ -46,7 +52,7 @@ create_triangle :: proc() -> Shape {
 	case .OpenGL, .OpenGL3:
 		triangle = opengl_init_triangle()
 	case .Vulkan:
-		break
+		triangle = vk_init_triangle()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			triangle = metal_init_triangle()
@@ -61,7 +67,7 @@ create_quad :: proc() -> Shape {
 	case .OpenGL, .OpenGL3:
 		quad = opengl_init_quad()
 	case .Vulkan:
-		break
+		quad = vk_init_quad()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			quad = metal_init_quad()
@@ -76,7 +82,7 @@ create_cube :: proc() -> Shape {
 	case .OpenGL, .OpenGL3:
 		cube = opengl_init_cube()
 	case .Vulkan:
-		break
+		cube = vk_init_cube()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			cube = metal_init_cube()
@@ -146,7 +152,50 @@ draw_shape :: proc(
 			)
 		}
 	case .Vulkan:
-		break
+		switch s in shape {
+		case Triangle:
+			triangle: VkTriangle = s.(VkTriangle)
+			vk_draw_triangle(
+				&triangle,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				diffuse.(VkTexture),
+				specular.(VkTexture),
+				color,
+				tiling,
+				shininess,
+			)
+		case Quad:
+			quad: VkQuad = s.(VkQuad)
+			vk_draw_quad(
+				&quad,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				diffuse.(VkTexture),
+				specular.(VkTexture),
+				color,
+				tiling,
+				shininess,
+			)
+		case Cube:
+			cube: VkCube = s.(VkCube)
+			vk_draw_cube(
+				&cube,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				diffuse.(VkTexture),
+				specular.(VkTexture),
+				color,
+				tiling,
+				shininess,
+			)
+		}
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			switch s in shape {
@@ -215,7 +264,7 @@ create_skybox :: proc(paths: [6]cstring) {
 	case .OpenGL, .OpenGL3:
 		opengl_create_skybox(paths)
 	case .Vulkan:
-		break
+		vulkan_create_skybox(paths)
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			mtl_create_skybox(paths)
@@ -228,7 +277,7 @@ draw_skybox :: proc() {
 	case .OpenGL, .OpenGL3:
 		opengl_draw_skybox()
 	case .Vulkan:
-		break
+		vulkan_draw_skybox()
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			mtl_draw_skybox()
