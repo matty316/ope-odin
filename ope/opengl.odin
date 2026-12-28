@@ -8,31 +8,16 @@ import gl "vendor:OpenGL"
 import "vendor:glfw"
 
 OpenGLContext :: struct {
-	window:                glfw.WindowHandle,
-	shader_program:        u32,
-	camera:                Camera,
-	first_mouse:           bool,
-	last_x, last_y:        f32,
-	delta_time, last_time: f32,
-	num_of_point_lights:   i32,
-	skybox_program:        u32,
-	skybox_cubemap:        OpenGLTexture,
-	skybox_cube:           OpenGLCube,
+	shader_program: u32,
+	skybox_program: u32,
+	skybox_cubemap: OpenGLTexture,
+	skybox_cube:    OpenGLCube,
 }
 
 gl_context: OpenGLContext
 
 init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 	glfw.Init()
-
-	gl_context = {
-		camera      = camera(),
-		first_mouse = true,
-		last_x      = f32(w) / 2,
-		last_y      = f32(h) / 2,
-		delta_time  = 0,
-		last_time   = f32(glfw.GetTime()),
-	}
 
 	if ope_context.backend == .OpenGL {
 		glfw.WindowHint(glfw.CONTEXT_VERSION_MAJOR, 4)
@@ -47,19 +32,20 @@ init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 		glfw.WindowHint(glfw.OPENGL_FORWARD_COMPAT, glfw.TRUE)
 	}
 
-	gl_context.window = glfw.CreateWindow(
+	ope_context.window = glfw.CreateWindow(
 		w,
 		h,
 		"OpeGL",
 		fullscreen ? glfw.GetPrimaryMonitor() : nil,
 		nil,
 	)
-	assert(gl_context.window != nil)
+	assert(ope_context.window != nil)
 
-	glfw.MakeContextCurrent(gl_context.window)
-	glfw.SetCursorPosCallback(gl_context.window, mouse_callback)
+	glfw.MakeContextCurrent(ope_context.window)
+	glfw.SetCursorPosCallback(ope_context.window, mouse_callback)
+	glfw.SetJoystickCallback(joystick_callback)
 
-	glfw.SetInputMode(gl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
+	glfw.SetInputMode(ope_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
 
 	if ope_context.backend == .OpenGL {
 		gl.load_up_to(4, 6, glfw.gl_set_proc_address)
@@ -92,23 +78,23 @@ init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 }
 
 opengl_window_should_close :: proc() -> bool {
-	return bool(glfw.WindowShouldClose(gl_context.window))
+	return bool(glfw.WindowShouldClose(ope_context.window))
 }
 
 opengl_begin_drawing :: proc() {
 	current_time := f32(glfw.GetTime())
-	gl_context.delta_time = current_time - gl_context.last_time
-	gl_context.last_time = current_time
+	ope_context.delta_time = current_time - ope_context.last_time
+	ope_context.last_time = current_time
 
-	process_inputs(gl_context.window)
+	process_inputs(ope_context.window)
 
 	gl.ClearColor(0.2, 0.3, 0.3, 1.0)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
 	gl.UseProgram(gl_context.shader_program)
 
-	view := get_view(&gl_context.camera)
-	w, h := glfw.GetFramebufferSize(gl_context.window)
+	view := get_view(&ope_context.camera)
+	w, h := glfw.GetFramebufferSize(ope_context.window)
 	if w <= 0 || h <= 0 do return
 	gl.Viewport(0, 0, w, h)
 	proj := linalg.matrix4_perspective_f32(linalg.to_radians(f32(45)), f32(w) / f32(h), 0.1, 100)
@@ -117,12 +103,12 @@ opengl_begin_drawing :: proc() {
 
 	set_mat4(gl_context.shader_program, "vp", &vp)
 
-	set_vec3(gl_context.shader_program, "view_pos", gl_context.camera.position)
-	set_int(gl_context.shader_program, "numOfPointLights", gl_context.num_of_point_lights)
+	set_vec3(gl_context.shader_program, "view_pos", ope_context.camera.position)
+	set_int(gl_context.shader_program, "numOfPointLights", ope_context.num_of_point_lights)
 }
 
 opengl_end_drawing :: proc() {
-	glfw.SwapBuffers(gl_context.window)
+	glfw.SwapBuffers(ope_context.window)
 	glfw.PollEvents()
 }
 

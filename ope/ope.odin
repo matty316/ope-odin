@@ -13,10 +13,17 @@ Backend :: enum {
 }
 
 OpeContext :: struct {
-	backend:       Backend,
-	white_texture: Texture,
-	black_texture: Texture,
-	floor:         Shape,
+	backend:               Backend,
+	white_texture:         Texture,
+	black_texture:         Texture,
+	floor:                 Shape,
+	jid:                   i32,
+	window:                glfw.WindowHandle,
+	camera:                Camera,
+	first_mouse:           bool,
+	last_x, last_y:        f32,
+	delta_time, last_time: f32,
+	num_of_point_lights:   i32,
 }
 
 ope_context: OpeContext
@@ -31,7 +38,13 @@ init_auto :: proc(title: cstring, w, h: i32, fullscreen: bool) {
 
 init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context = {
-		backend = backend,
+		backend     = backend,
+		camera      = camera(),
+		first_mouse = true,
+		last_x      = f32(w) / 2,
+		last_y      = f32(h) / 2,
+		delta_time  = 0,
+		last_time   = f32(glfw.GetTime()),
 	}
 
 	ok: bool
@@ -138,16 +151,15 @@ process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
-	switch ope_context.backend {
-	case .OpenGL, .OpenGL3:
-		process_keyboard(&gl_context.camera, movement, gl_context.delta_time)
-	case .Vulkan:
-		break
-	case .Metal:
-		when ODIN_OS == .Darwin {
-			process_keyboard(&mtl_context.camera, movement, mtl_context.delta_time)
-		}
+	state: glfw.GamepadState
+	if glfw.GetGamepadState(ope_context.jid, &state) {
+		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_UP] == glfw.PRESS do movement += {.Forward}
+		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_DOWN] == glfw.PRESS do movement += {.Backward}
+		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_LEFT] == glfw.PRESS do movement += {.Left}
+		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_RIGHT] == glfw.PRESS do movement += {.Right}
 	}
+
+	process_keyboard(&ope_context.camera, movement, ope_context.delta_time)
 }
 
 mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
@@ -155,36 +167,30 @@ mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
 	xpos := f32(xposIn)
 	ypos := f32(yposIn)
 
-	switch ope_context.backend {
-	case .OpenGL, .OpenGL3:
-		if gl_context.first_mouse {
-			gl_context.last_x = xpos
-			gl_context.last_y = ypos
-			gl_context.first_mouse = false
+	if ope_context.first_mouse {
+		ope_context.last_x = xpos
+		ope_context.last_y = ypos
+		ope_context.first_mouse = false
+	}
+
+	xoffset := xpos - ope_context.last_x
+	yoffset := ypos - ope_context.last_y
+
+	ope_context.last_x = xpos
+	ope_context.last_y = ypos
+
+	process_mouse(&ope_context.camera, xoffset, yoffset)
+}
+
+joystick_callback :: proc "c" (jid: i32, event: i32) {
+	context = runtime.default_context()
+	if event == glfw.CONNECTED {
+		if ope_context.jid == -1 && glfw.JoystickIsGamepad(jid) {
+			ope_context.jid = jid
 		}
-
-		xoffset := xpos - gl_context.last_x
-		yoffset := ypos - gl_context.last_y
-
-		gl_context.last_x = xpos
-		gl_context.last_y = ypos
-		process_mouse(&gl_context.camera, xoffset, yoffset)
-	case .Vulkan:
-		break
-	case .Metal:
-		when ODIN_OS == .Darwin {
-			if mtl_context.first_mouse {
-				mtl_context.last_x = xpos
-				mtl_context.last_y = ypos
-				mtl_context.first_mouse = false
-			}
-
-			xoffset := xpos - mtl_context.last_x
-			yoffset := ypos - mtl_context.last_y
-
-			mtl_context.last_x = xpos
-			mtl_context.last_y = ypos
-			process_mouse(&mtl_context.camera, xoffset, yoffset)
+	} else if event == glfw.DISCONNECTED {
+		if jid == ope_context.jid {
+			ope_context.jid = -1
 		}
 	}
 }

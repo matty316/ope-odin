@@ -371,9 +371,9 @@ opengl_draw_skybox :: proc() {
 	gl.UseProgram(gl_context.skybox_program)
 
 	// 2. Strip translation from view matrix
-	view := get_view(&gl_context.camera)
+	view := get_view(&ope_context.camera)
 	view[3] = {0, 0, 0, 1}
-	proj := get_proj(gl_context.window)
+	proj := get_proj(ope_context.window)
 	vp := proj * view
 	set_mat4(gl_context.skybox_program, "vp", &vp)
 
