@@ -29,6 +29,7 @@ OpeContext :: struct {
 	dir_light:           DirLight,
 	point_lights:        [MAX_POINT_LIGHTS]PointLight,
 	gamepad:             ^sdl.Gamepad,
+	look_sensitvity:     f32,
 }
 
 ope_context: OpeContext
@@ -43,9 +44,10 @@ init_auto :: proc(title: cstring, w, h: i32, fullscreen: bool) {
 
 init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context = {
-		backend    = backend,
-		camera     = camera(),
-		delta_time = 0,
+		backend         = backend,
+		camera          = camera(),
+		delta_time      = 0,
+		look_sensitvity = 1000,
 	}
 
 	window_ok := init_window(title, w, h, fullscreen, backend)
@@ -223,7 +225,6 @@ process_inputs :: proc() {
 		if lx < -DEADZONE do movement += {.Left}
 		if lx > DEADZONE do movement += {.Right}
 
-		LOOK_SENSITIVITY :: 1000.0
 		rx := f32(sdl.GetGamepadAxis(pad, .RIGHTX)) / 32767.0
 		ry := f32(sdl.GetGamepadAxis(pad, .RIGHTY)) / 32767.0
 
@@ -233,8 +234,8 @@ process_inputs :: proc() {
 			rx *= scale
 			ry *= scale
 
-			xoffset := rx * LOOK_SENSITIVITY * ope_context.delta_time
-			yoffset := ry * LOOK_SENSITIVITY * ope_context.delta_time
+			xoffset := rx * ope_context.look_sensitvity * ope_context.delta_time
+			yoffset := ry * ope_context.look_sensitvity * ope_context.delta_time
 			process_mouse(&ope_context.camera, xoffset, yoffset)
 		}
 	}
