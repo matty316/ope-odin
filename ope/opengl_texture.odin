@@ -131,3 +131,40 @@ gl_load_cubemap_dsa :: proc(paths: [6]cstring) -> OpenGLTexture {
 
 	return texture
 }
+
+gl_create_depth_texture :: proc(w, h: i32) -> (texture: OpenGLTexture) {
+	create_frame_buffer()
+
+	gl.CreateTextures(gl.TEXTURE_2D, 1, &texture.id)
+	gl.TextureStorage2D(texture.id, 1, gl.DEPTH_COMPONENT24, w, h)
+
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_BORDER)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_BORDER)
+
+	border_color := [4]f32{1.0, 1.0, 1.0, 1.0}
+	gl.TextureParameterfv(texture.id, gl.TEXTURE_BORDER_COLOR, &border_color[0])
+
+	gl.NamedFramebufferTexture(gl_context.fbo, gl.DEPTH_ATTACHMENT, texture.id, 0)
+	gl.NamedFramebufferDrawBuffer(gl_context.fbo, gl.NONE)
+	gl.NamedFramebufferReadBuffer(gl_context.fbo, gl.NONE)
+
+	status := gl.CheckNamedFramebufferStatus(gl_context.fbo, gl.FRAMEBUFFER)
+	assert(status == gl.FRAMEBUFFER_COMPLETE)
+
+	return texture
+}
+
+gl_create_depth_cubemap :: proc(size: i32) -> (texture: OpenGLTexture) {
+	gl.CreateTextures(gl.TEXTURE_CUBE_MAP, 1, &texture.id)
+	gl.TextureStorage2D(texture.id, 1, gl.DEPTH_COMPONENT24, size, size)
+
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE)
+
+	return texture
+}

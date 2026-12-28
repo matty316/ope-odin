@@ -45,8 +45,6 @@ vk_add_dir_light :: proc(dir_light: DirLight) {
 }
 
 vk_add_point_light :: proc(point_light: PointLight) {
-	assert(ope_context.num_of_point_lights < MAX_POINT_LIGHTS, "ope, thats too many point lights")
-
 	idx := ope_context.num_of_point_lights
 	vk_context.data.scene_ubo.point_lights[idx] = GpuPointLight {
 		position    = point_light.position,
@@ -55,6 +53,4 @@ vk_add_point_light :: proc(point_light: PointLight) {
 		specular    = point_light.specular,
 		attenuation = point_light.attenuation,
 	}
-
-	ope_context.num_of_point_lights += 1
 }

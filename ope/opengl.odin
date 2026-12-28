@@ -7,11 +7,20 @@ import gl "vendor:OpenGL"
 import sdl "vendor:sdl3"
 
 OpenGLContext :: struct {
-	gl_ctx:         sdl.GLContext,
-	shader_program: u32,
-	skybox_program: u32,
-	skybox_cubemap: OpenGLTexture,
-	skybox_cube:    OpenGLCube,
+	gl_ctx:                 sdl.GLContext,
+	shader_program:         u32,
+	skybox_program:         u32,
+	skybox_cubemap:         OpenGLTexture,
+	skybox_cube:            OpenGLCube,
+	fbo:                    u32,
+	shadow_program:         u32,
+	depth_map:              OpenGLTexture,
+	light_space_mat:        matrix[4, 4]f32,
+	rendering_shadow:       bool,
+	point_fbo:              u32,
+	point_shadow_program:   u32,
+	point_depth_maps:       [MAX_POINT_LIGHTS]OpenGLTexture,
+	rendering_point_shadow: bool,
 }
 
 gl_context: OpenGLContext
@@ -55,6 +64,30 @@ init_opengl :: proc() -> bool {
 	set_int(gl_context.skybox_program, "skybox", 0)
 	gl.UseProgram(gl_context.shader_program)
 
+	shadow_ok: bool
+	gl_context.shadow_program, shadow_ok = gl.load_shaders_source(
+		string(#load("../shaders/shadow.vert.glsl")),
+		string(#load("../shaders/shadow.frag.glsl")),
+	)
+	assert(shadow_ok)
+
+	gl_context.depth_map = gl_create_depth_texture(SHADOW_WIDTH, SHADOW_HEIGHT)
+
+	point_shadow_ok: bool
+	gl_context.point_shadow_program, point_shadow_ok = gl.load_shaders_source(
+		string(#load("../shaders/point_shadow.vert.glsl")),
+		string(#load("../shaders/point_shadow.frag.glsl")),
+	)
+	assert(point_shadow_ok)
+
+	gl.CreateFramebuffers(1, &gl_context.point_fbo)
+	gl.NamedFramebufferDrawBuffer(gl_context.point_fbo, gl.NONE)
+	gl.NamedFramebufferReadBuffer(gl_context.point_fbo, gl.NONE)
+
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		gl_context.point_depth_maps[i] = gl_create_depth_cubemap(SHADOW_WIDTH)
+	}
+
 	gl.Enable(gl.DEPTH_TEST)
 	gl.Enable(gl.CULL_FACE)
 	gl.CullFace(gl.BACK)
@@ -91,6 +124,19 @@ opengl_begin_drawing :: proc() {
 	set_mat4(gl_context.shader_program, "vp", &vp)
 	set_vec3(gl_context.shader_program, "view_pos", ope_context.camera.position)
 	set_int(gl_context.shader_program, "numOfPointLights", ope_context.num_of_point_lights)
+	set_mat4(gl_context.shader_program, "light_space_mat", &gl_context.light_space_mat)
+	set_int(gl_context.shader_program, "diffuseSampler", 0)
+	set_int(gl_context.shader_program, "specularSampler", 1)
+	set_int(gl_context.shader_program, "shadowMap", 2)
+	gl.BindTextureUnit(2, gl_context.depth_map.id)
+
+	set_float(gl_context.shader_program, "point_far_plane", 25.0)
+	for i in 0 ..< MAX_POINT_LIGHTS {
+		unit := u32(3 + i)
+		name := fmt.ctprintf("pointShadowMaps[%d]", i)
+		set_int(gl_context.shader_program, name, i32(unit))
+		gl.BindTextureUnit(unit, gl_context.point_depth_maps[i].id)
+	}
 }
 
 opengl_end_drawing :: proc() {

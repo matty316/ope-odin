@@ -40,7 +40,7 @@ init_auto :: proc(title: cstring, w, h: i32, fullscreen: bool) {
 	when ODIN_OS == .Darwin {
 		init(title, w, h, fullscreen, .Metal)
 	} else {
-		init(title, w, h, fullscreen, .OpenGL)
+		init(title, w, h, fullscreen, .Vulkan)
 	}
 }
 

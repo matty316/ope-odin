@@ -23,14 +23,16 @@ add_dir_light :: proc(
 	diffuse: [3]f32 = {0.4, 0.4, 0.4},
 	specular: [3]f32 = {0.5, 0.5, 0.5},
 ) {
+	light := DirLight{direction, ambient, diffuse, specular}
+	ope_context.dir_light = light
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
-		gl_add_dir_light({direction, ambient, diffuse, specular})
+		gl_add_dir_light(light)
 	case .Vulkan:
-		vk_add_dir_light({direction, ambient, diffuse, specular})
+		vk_add_dir_light(light)
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			mtl_add_dir_light({direction, ambient, diffuse, specular})
+			mtl_add_dir_light(light)
 		} else {break}
 	}
 }
@@ -42,14 +44,16 @@ add_point_light :: proc(
 	specular: [3]f32 = {1, 1, 1},
 	attenuation: [3]f32 = {1, 0.09, 0.032},
 ) {
+	assert(ope_context.num_of_point_lights < MAX_POINT_LIGHTS, "ope, thats too many point lights")
+	light := PointLight{position, ambient, diffuse, specular, attenuation}
+	ope_context.point_lights[ope_context.num_of_point_lights] = light
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
-		gl_add_point_light({position, ambient, diffuse, specular, attenuation})
+		gl_add_point_light(light)
 	case .Vulkan:
-		vk_add_point_light({position, ambient, diffuse, specular, attenuation})
+		vk_add_point_light(light)
 	case .Metal:
-		when ODIN_OS == .Darwin {
-			mtl_add_point_light({position, ambient, diffuse, specular, attenuation})
-		} else {break}
+		break
 	}
+	ope_context.num_of_point_lights += 1
 }
