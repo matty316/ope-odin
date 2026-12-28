@@ -27,10 +27,10 @@ end_render_shadow :: proc() {
 	}
 }
 
-begin_render_point_shadow :: proc(light_index: i32, face: i32) {
+begin_render_point_shadow :: proc(light_index: i32, face: int) {
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
-		gl_begin_render_point_shadow(light_index, face, SHADOW_WIDTH)
+		gl_begin_render_point_shadow(light_index, i32(face), SHADOW_WIDTH)
 	case .Vulkan:
 		break
 	case .Metal:

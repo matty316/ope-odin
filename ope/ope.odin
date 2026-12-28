@@ -342,3 +342,7 @@ destroy_shape :: proc(shape: ^Shape) {
 	// ...
 	}
 }
+
+num_of_point_lights :: proc() -> i32 {
+	return ope_context.num_of_point_lights
+}

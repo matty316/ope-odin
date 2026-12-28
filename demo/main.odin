@@ -40,8 +40,8 @@ main :: proc() {
 
 		ope.end_render_shadow()
 
-		for i in 0 ..< ope.ope_context.num_of_point_lights {
-			for face in 0 ..< i32(6) {
+		for i in 0 ..< ope.num_of_point_lights() {
+			for face in 0 ..< 6 {
 				ope.begin_render_point_shadow(i, face)
 				render_scene()
 				ope.end_render_point_shadow()
