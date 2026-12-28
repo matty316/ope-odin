@@ -43,7 +43,6 @@ init_opengl :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 
 	glfw.MakeContextCurrent(ope_context.window)
 	glfw.SetCursorPosCallback(ope_context.window, mouse_callback)
-	glfw.SetJoystickCallback(joystick_callback)
 
 	glfw.SetInputMode(ope_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
 

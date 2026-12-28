@@ -12,6 +12,8 @@ Backend :: enum {
 	Metal,
 }
 
+GAMECONTROLLER_DB :: #load("../gamecontrollerdb.txt", cstring)
+
 OpeContext :: struct {
 	backend:               Backend,
 	white_texture:         Texture,
@@ -75,6 +77,9 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context.white_texture = load_texture("../textures/white.png")
 	ope_context.black_texture = load_texture("../textures/black.png")
 	ope_context.floor = create_quad()
+	ope_context.last_time = f32(glfw.GetTime())
+
+	init_gamepad()
 }
 
 window_should_close :: proc() -> bool {
@@ -154,7 +159,7 @@ process_inputs :: proc(window: glfw.WindowHandle) {
 	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
 
 	state: glfw.GamepadState
-	if glfw.GetGamepadState(ope_context.jid, &state) {
+	if ope_context.jid >= 0 && glfw.GetGamepadState(ope_context.jid, &state) {
 		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_UP] == glfw.PRESS do movement += {.Forward}
 		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_DOWN] == glfw.PRESS do movement += {.Backward}
 		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_LEFT] == glfw.PRESS do movement += {.Left}
@@ -193,6 +198,20 @@ joystick_callback :: proc "c" (jid: i32, event: i32) {
 	} else if event == glfw.DISCONNECTED {
 		if jid == ope_context.jid {
 			ope_context.jid = -1
+		}
+	}
+}
+
+init_gamepad :: proc() {
+	glfw.UpdateGamepadMappings(GAMECONTROLLER_DB)
+
+	ope_context.jid = -1
+	glfw.SetJoystickCallback(joystick_callback)
+
+	for jid in glfw.JOYSTICK_1 ..= glfw.JOYSTICK_LAST {
+		if glfw.JoystickPresent(i32(jid)) == glfw.TRUE && glfw.JoystickIsGamepad(i32(jid)) {
+			ope_context.jid = i32(jid)
+			break
 		}
 	}
 }

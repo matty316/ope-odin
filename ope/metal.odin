@@ -52,8 +52,6 @@ init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 
 	glfw.Init()
 
-	ope_context.last_time = f32(glfw.GetTime())
-
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
 	ope_context.window = glfw.CreateWindow(
 		w,
