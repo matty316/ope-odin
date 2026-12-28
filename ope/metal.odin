@@ -1,11 +1,11 @@
 #+build darwin
 package ope
 
-import "base:runtime"
 import ns "core:sys/darwin/Foundation"
 import mtl "vendor:darwin/Metal"
 import ca "vendor:darwin/QuartzCore"
-import "vendor:glfw"
+
+import sdl "vendor:sdl3"
 
 import "core:fmt"
 import "core:os"
@@ -15,6 +15,7 @@ SHADER :: #load("../shaders/shader.metal", cstring)
 MetalContext :: struct {
 	device:                 ^mtl.Device,
 	metal_drawable:         ^ca.MetalDrawable,
+	metal_view:             sdl.MetalView,
 	metal_layer:            ^ca.MetalLayer,
 	command_queue:          ^mtl.CommandQueue,
 	pipeline:               ^mtl.RenderPipelineState,
@@ -47,34 +48,16 @@ MetalFragmentUniforms :: struct {
 }
 
 init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
-
 	mtl_context.device = mtl.CreateSystemDefaultDevice()
 
-	glfw.Init()
+	fb_w, fb_h: i32
+	sdl.GetWindowSizeInPixels(ope_context.window, &fb_w, &fb_h)
 
-	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
-	ope_context.window = glfw.CreateWindow(
-		w,
-		h,
-		title,
-		fullscreen ? glfw.GetPrimaryMonitor() : nil,
-		nil,
-	)
-	assert(ope_context.window != nil)
-
-	w, h := glfw.GetFramebufferSize(ope_context.window)
-	glfw.SetCursorPosCallback(ope_context.window, mouse_callback)
-	glfw.SetInputMode(ope_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
-
-	metal_window := glfw.GetCocoaWindow(ope_context.window)
-	assert(metal_window != nil)
-
-	mtl_context.metal_layer = ca.MetalLayer.layer()
+	mtl_context.metal_view = sdl.Metal_CreateView(ope_context.window)
+	mtl_context.metal_layer = (^ca.MetalLayer)(sdl.Metal_GetLayer(mtl_context.metal_view))
 	mtl_context.metal_layer->setDevice(mtl_context.device)
 	mtl_context.metal_layer->setPixelFormat(.BGRA8Unorm)
-	mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(w), ns.Float(h)})
-	metal_window->contentView()->setLayer(mtl_context.metal_layer)
-	metal_window->contentView()->setWantsLayer(true)
+	mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(fb_w), ns.Float(fb_h)})
 
 	library, err := mtl_context.device->newLibraryWithSource(ns.AT(SHADER), nil)
 	if err != nil {
@@ -170,16 +153,13 @@ init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 	return true
 }
 
-metal_window_should_close :: proc() -> bool {
-	return bool(glfw.WindowShouldClose(ope_context.window))
-}
-
 metal_begin_drawing :: proc() {
-	current_time := f32(glfw.GetTime())
-	ope_context.delta_time = current_time - ope_context.last_time
-	ope_context.last_time = current_time
+	now := sdl.GetPerformanceCounter()
+	ope_context.delta_time =
+		f32(now - ope_context.last_counter) / f32(sdl.GetPerformanceFrequency())
+	ope_context.last_counter = now
 
-	process_inputs(ope_context.window)
+	process_inputs()
 	mtl_context.metal_drawable = mtl_context.metal_layer->nextDrawable()
 
 	mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
@@ -191,7 +171,8 @@ metal_begin_drawing :: proc() {
 	color_desc->setClearColor(mtl.ClearColor{0.2, 0.3, 0.3, 1.0})
 	color_desc->setStoreAction(.Store)
 
-	w, h := glfw.GetFramebufferSize(ope_context.window)
+	w, h: i32
+	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
 	if w == 0 || h == 0 do return
 	if mtl_context.depth_texture == nil ||
 	   mtl_context.depth_texture->width() != ns.UInteger(w) ||
@@ -238,5 +219,5 @@ metal_end_drawing :: proc() {
 
 	mtl_context.render_pass_desc->release()
 
-	glfw.PollEvents()
+	poll_events()
 }

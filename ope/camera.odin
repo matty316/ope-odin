@@ -2,7 +2,7 @@ package ope
 
 import "core:math"
 import "core:math/linalg"
-import "vendor:glfw"
+import sdl "vendor:sdl3"
 
 PLAYER_HEIGHT :: 2
 
@@ -83,9 +83,11 @@ process_mouse :: proc(c: ^Camera, dx: f32, dy: f32) {
 	update_camera_vecs(c)
 }
 
-get_proj :: proc(window: glfw.WindowHandle) -> matrix[4, 4]f32 {
+get_proj :: proc(window: ^sdl.Window) -> matrix[4, 4]f32 {
 	fov := f32(linalg.to_radians(45.0))
-	w, h := glfw.GetFramebufferSize(window)
+
+	w, h: i32
+	sdl.GetWindowSize(window, &w, &h)
 
 	aspect := f32(w) / f32(h)
 	proj := linalg.matrix4_perspective_f32(fov, aspect, 0.1, 1000.0, true)

@@ -3,7 +3,7 @@ layout(location = 0) in vec3 aPos;
 
 out vec3 TexCoords;
 
-uniform mat4 vp; // projection * view (with translation stripped)
+uniform mat4 vp;
 
 void main() {
   TexCoords = aPos;

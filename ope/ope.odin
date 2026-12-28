@@ -3,7 +3,7 @@ package ope
 import "base:runtime"
 import "core:fmt"
 import "core:os"
-import "vendor:glfw"
+import sdl "vendor:sdl3"
 
 Backend :: enum {
 	OpenGL,
@@ -15,19 +15,19 @@ Backend :: enum {
 GAMECONTROLLER_DB :: #load("../gamecontrollerdb.txt", cstring)
 
 OpeContext :: struct {
-	backend:               Backend,
-	white_texture:         Texture,
-	black_texture:         Texture,
-	floor:                 Shape,
-	jid:                   i32,
-	window:                glfw.WindowHandle,
-	camera:                Camera,
-	first_mouse:           bool,
-	last_x, last_y:        f32,
-	delta_time, last_time: f32,
-	num_of_point_lights:   i32,
-	dir_light:             DirLight,
-	point_lights:          [MAX_POINT_LIGHTS]PointLight,
+	backend:             Backend,
+	white_texture:       Texture,
+	black_texture:       Texture,
+	floor:               Shape,
+	window:              ^sdl.Window,
+	should_close:        bool,
+	camera:              Camera,
+	delta_time:          f32,
+	last_counter:        u64,
+	num_of_point_lights: i32,
+	dir_light:           DirLight,
+	point_lights:        [MAX_POINT_LIGHTS]PointLight,
+	gamepad:             ^sdl.Gamepad,
 }
 
 ope_context: OpeContext
@@ -42,18 +42,18 @@ init_auto :: proc(title: cstring, w, h: i32, fullscreen: bool) {
 
 init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context = {
-		backend     = backend,
-		camera      = camera(),
-		first_mouse = true,
-		last_x      = f32(w) / 2,
-		last_y      = f32(h) / 2,
-		delta_time  = 0,
-		last_time   = f32(glfw.GetTime()),
+		backend    = backend,
+		camera     = camera(),
+		delta_time = 0,
 	}
+
+	window_ok := init_window(title, w, h, fullscreen, backend)
+	assert(window_ok)
 
 	ok: bool
 	switch backend {
 	case .OpenGL:
+		fmt.println("Open GL 4.6 Selected")
 		when ODIN_OS != .Darwin {
 			ok = init_opengl(title, w, h, fullscreen)
 		} else {
@@ -61,10 +61,12 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 			os.exit(1)
 		}
 	case .OpenGL3:
+		fmt.println("Open GL 3.3 Selected")
 		ok = init_opengl(title, w, h, fullscreen)
 	case .Vulkan:
-		ok = init_vulkan(w, h)
+		ok = false
 	case .Metal:
+		fmt.println("Metal Selected")
 		when ODIN_OS == .Darwin {
 			ok = init_metal(title, w, h, fullscreen)
 		} else {
@@ -77,26 +79,51 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context.white_texture = load_texture("../textures/white.png")
 	ope_context.black_texture = load_texture("../textures/black.png")
 	ope_context.floor = create_quad()
-	ope_context.last_time = f32(glfw.GetTime())
-
-	init_gamepad()
 }
 
-window_should_close :: proc() -> bool {
-	switch ope_context.backend {
-	case .OpenGL, .OpenGL3:
-		return opengl_window_should_close()
-	case .Vulkan:
-		return vulkan_window_should_close()
-	case .Metal:
-		when ODIN_OS == .Darwin {
-			return metal_window_should_close()
-		} else {
-			fmt.println("ope, metal is only available on apple platforms")
-			os.exit(1)
-		}
+
+init_window :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) -> bool {
+	if !sdl.Init({.VIDEO, .GAMEPAD}) {
+		fmt.printfln("SDL_Init failed: %s", sdl.GetError())
+		return false
 	}
+
+	flags: sdl.WindowFlags = {.RESIZABLE, .HIGH_PIXEL_DENSITY}
+	if fullscreen do flags += {.FULLSCREEN}
+
+	switch backend {
+	case .OpenGL, .OpenGL3:
+		if backend == .OpenGL {
+			sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 4)
+			sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 6)
+		} else {
+			sdl.GL_SetAttribute(.CONTEXT_MAJOR_VERSION, 3)
+			sdl.GL_SetAttribute(.CONTEXT_MINOR_VERSION, 3)
+		}
+		sdl.GL_SetAttribute(.CONTEXT_PROFILE_MASK, i32(sdl.GL_CONTEXT_PROFILE_CORE))
+		when ODIN_OS == .Darwin {
+			sdl.GL_SetAttribute(.CONTEXT_FLAGS, i32(sdl.GL_CONTEXT_FORWARD_COMPATIBLE_FLAG))
+		}
+		flags += {.OPENGL}
+	case .Vulkan:
+		flags += {.VULKAN}
+	case .Metal:
+		flags += {.METAL}
+	}
+
+	ope_context.window = sdl.CreateWindow(title, w, h, flags)
+	if ope_context.window == nil do return false
+
+	ok := sdl.SetWindowRelativeMouseMode(ope_context.window, true)
+	assert(ok)
+
+	ope_context.last_counter = sdl.GetPerformanceCounter()
 	return true
+}
+
+
+window_should_close :: proc() -> bool {
+	return ope_context.should_close
 }
 
 begin_drawing :: proc() {
@@ -104,7 +131,7 @@ begin_drawing :: proc() {
 	case .OpenGL, .OpenGL3:
 		opengl_begin_drawing()
 	case .Vulkan:
-		vulkan_begin_drawing()
+		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			metal_begin_drawing()
@@ -120,7 +147,7 @@ end_drawing :: proc() {
 	case .OpenGL, .OpenGL3:
 		opengl_end_drawing()
 	case .Vulkan:
-		vulkan_end_drawing()
+		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			metal_end_drawing()
@@ -136,7 +163,7 @@ cleanup :: proc() {
 	case .OpenGL, .OpenGL3:
 	//todo
 	case .Vulkan:
-		vulkan_cleanup()
+		break
 	case .Metal:
 		when ODIN_OS == .Darwin {
 			//todo
@@ -147,71 +174,55 @@ cleanup :: proc() {
 	}
 }
 
-process_inputs :: proc(window: glfw.WindowHandle) {
-	if glfw.GetKey(window, glfw.KEY_ESCAPE) == glfw.PRESS {
-		glfw.SetWindowShouldClose(window, true)
+poll_events :: proc() {
+	event: sdl.Event
+	for sdl.PollEvent(&event) {
+		#partial switch event.type {
+		case .QUIT:
+			ope_context.should_close = true
+		case .KEY_DOWN:
+			if event.key.key == sdl.K_ESCAPE {
+				ope_context.should_close = true
+			}
+		case .MOUSE_MOTION:
+			// Note: SDL relative Y is positive downward; invert if your mouse_callback expected up-positive
+			process_mouse(&ope_context.camera, event.motion.xrel, -event.motion.yrel)
+		case .GAMEPAD_ADDED:
+			if ope_context.gamepad == nil {
+				ope_context.gamepad = sdl.OpenGamepad(event.gdevice.which)
+			}
+		case .GAMEPAD_REMOVED:
+			if ope_context.gamepad != nil &&
+			   sdl.GetGamepadID(ope_context.gamepad) == event.gdevice.which {
+				sdl.CloseGamepad(ope_context.gamepad)
+				ope_context.gamepad = nil
+			}
+		}
 	}
+}
 
+process_inputs :: proc() {
+	keys := sdl.GetKeyboardState(nil)
 	movement: Movement
-	if glfw.GetKey(window, glfw.KEY_W) == glfw.PRESS do movement += {.Forward}
-	if glfw.GetKey(window, glfw.KEY_S) == glfw.PRESS do movement += {.Backward}
-	if glfw.GetKey(window, glfw.KEY_A) == glfw.PRESS do movement += {.Left}
-	if glfw.GetKey(window, glfw.KEY_D) == glfw.PRESS do movement += {.Right}
+	if keys[sdl.Scancode.W] do movement += {.Forward}
+	if keys[sdl.Scancode.S] do movement += {.Backward}
+	if keys[sdl.Scancode.A] do movement += {.Left}
+	if keys[sdl.Scancode.D] do movement += {.Right}
 
-	state: glfw.GamepadState
-	if ope_context.jid >= 0 && glfw.GetGamepadState(ope_context.jid, &state) {
-		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_UP] == glfw.PRESS do movement += {.Forward}
-		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_DOWN] == glfw.PRESS do movement += {.Backward}
-		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_LEFT] == glfw.PRESS do movement += {.Left}
-		if state.buttons[glfw.GAMEPAD_BUTTON_DPAD_RIGHT] == glfw.PRESS do movement += {.Right}
+	if pad := ope_context.gamepad; pad != nil {
+		if sdl.GetGamepadButton(pad, .DPAD_UP) do movement += {.Forward}
+		if sdl.GetGamepadButton(pad, .DPAD_DOWN) do movement += {.Backward}
+		if sdl.GetGamepadButton(pad, .DPAD_LEFT) do movement += {.Left}
+		if sdl.GetGamepadButton(pad, .DPAD_RIGHT) do movement += {.Right}
+
+		DEADZONE :: 0.15
+		lx := f32(sdl.GetGamepadAxis(pad, .LEFTX)) / 32767.0
+		ly := f32(sdl.GetGamepadAxis(pad, .LEFTY)) / 32767.0
+		if ly < -DEADZONE do movement += {.Forward}
+		if ly > DEADZONE do movement += {.Backward}
+		if lx < -DEADZONE do movement += {.Left}
+		if lx > DEADZONE do movement += {.Right}
 	}
 
 	process_keyboard(&ope_context.camera, movement, ope_context.delta_time)
-}
-
-mouse_callback :: proc "c" (window: glfw.WindowHandle, xposIn, yposIn: f64) {
-	context = runtime.default_context()
-	xpos := f32(xposIn)
-	ypos := f32(yposIn)
-
-	if ope_context.first_mouse {
-		ope_context.last_x = xpos
-		ope_context.last_y = ypos
-		ope_context.first_mouse = false
-	}
-
-	xoffset := xpos - ope_context.last_x
-	yoffset := ypos - ope_context.last_y
-
-	ope_context.last_x = xpos
-	ope_context.last_y = ypos
-
-	process_mouse(&ope_context.camera, xoffset, yoffset)
-}
-
-joystick_callback :: proc "c" (jid: i32, event: i32) {
-	context = runtime.default_context()
-	if event == glfw.CONNECTED {
-		if ope_context.jid == -1 && glfw.JoystickIsGamepad(jid) {
-			ope_context.jid = jid
-		}
-	} else if event == glfw.DISCONNECTED {
-		if jid == ope_context.jid {
-			ope_context.jid = -1
-		}
-	}
-}
-
-init_gamepad :: proc() {
-	glfw.UpdateGamepadMappings(GAMECONTROLLER_DB)
-
-	ope_context.jid = -1
-	glfw.SetJoystickCallback(joystick_callback)
-
-	for jid in glfw.JOYSTICK_1 ..= glfw.JOYSTICK_LAST {
-		if glfw.JoystickPresent(i32(jid)) == glfw.TRUE && glfw.JoystickIsGamepad(i32(jid)) {
-			ope_context.jid = i32(jid)
-			break
-		}
-	}
 }

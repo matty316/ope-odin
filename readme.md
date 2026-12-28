@@ -10,7 +10,7 @@ i'm buidling this to learn and improve my graphic programming knowledge so proba
 
 ## dependencies
 
-glfw
+sdl3
 
 ...that's it i think. install it with a package manager
 
