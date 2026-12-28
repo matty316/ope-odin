@@ -59,6 +59,8 @@ ObjectPushConstants :: struct {
 	color:      Color,
 	tiling:     f32,
 	shininess:  f32,
+	emissive:   f32,
+	_pad:       f32,
 }
 
 vk_push_object_data :: proc(
@@ -70,6 +72,7 @@ vk_push_object_data :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 	normal_mat := linalg.matrix4_inverse_transpose_f32(model_mat)
@@ -80,6 +83,7 @@ vk_push_object_data :: proc(
 		color      = color,
 		tiling     = tiling,
 		shininess  = shininess,
+		emissive   = emissive,
 	}
 
 	vk.CmdPushConstants(
@@ -184,6 +188,7 @@ vk_draw_triangle :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
 	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
 		offsets := [1]vk.DeviceSize{0}
@@ -195,7 +200,7 @@ vk_draw_triangle :: proc(
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
-	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
 	vk_bind_material_textures(cmd, diffuse, specular)
 
 	offsets := [1]vk.DeviceSize{0}
@@ -214,6 +219,7 @@ vk_draw_quad :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
 	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
 		offsets := [1]vk.DeviceSize{0}
@@ -226,7 +232,7 @@ vk_draw_quad :: proc(
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
-	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
 	vk_bind_material_textures(cmd, diffuse, specular)
 
 	offsets := [1]vk.DeviceSize{0}
@@ -246,6 +252,7 @@ vk_draw_cube :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
 	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
 		offsets := [1]vk.DeviceSize{0}
@@ -258,7 +265,7 @@ vk_draw_cube :: proc(
 	if !vk_context.data.frame_active do return
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
-	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess)
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
 	vk_bind_material_textures(cmd, diffuse, specular)
 
 	offsets := [1]vk.DeviceSize{0}

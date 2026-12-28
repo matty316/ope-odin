@@ -68,6 +68,15 @@ RenderData :: struct {
 	light_space_mat:         matrix[4, 4]f32,
 	point_shadow_mat:        matrix[4, 4]f32,
 	point_shadow_light_pos:  [3]f32,
+	hdr_resolve_image:       AllocatedImage,
+	msaa_bright_image:       AllocatedImage,
+	bright_resolve_image:    AllocatedImage,
+	pingpong_images:         [2]AllocatedImage,
+	bloom_sampler:           vk.Sampler,
+	bloom_set_layout:        vk.DescriptorSetLayout,
+	bloom_pipeline_layout:   vk.PipelineLayout,
+	blur_pipeline:           vk.Pipeline,
+	composite_pipeline:      vk.Pipeline,
 }
 
 VkContext :: struct {
@@ -242,14 +251,49 @@ create_swapchain :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 	views_err: vkb.Error
 	if data.msaa_color_image.image != 0 {
 		vk_destroy_image(&data.msaa_color_image)
+		vk_destroy_image(&data.hdr_resolve_image)
+		vk_destroy_image(&data.msaa_bright_image)
+		vk_destroy_image(&data.bright_resolve_image)
+		vk_destroy_image(&data.pingpong_images[0])
+		vk_destroy_image(&data.pingpong_images[1])
 	}
+	sw := init.swapchain.vk_extent.width
+	sh := init.swapchain.vk_extent.height
 	data.msaa_color_image = vk_create_image(
-		init.swapchain.vk_extent.width,
-		init.swapchain.vk_extent.height,
-		init.swapchain.vk_image_format,
+		sw,
+		sh,
+		.R16G16B16A16_SFLOAT,
 		{.TRANSIENT_ATTACHMENT, .COLOR_ATTACHMENT},
 		samples = MSAA_SAMPLES,
 	)
+	data.hdr_resolve_image = vk_create_image(
+		sw,
+		sh,
+		.R16G16B16A16_SFLOAT,
+		{.COLOR_ATTACHMENT, .SAMPLED},
+	)
+	data.msaa_bright_image = vk_create_image(
+		sw,
+		sh,
+		.R16G16B16A16_SFLOAT,
+		{.TRANSIENT_ATTACHMENT, .COLOR_ATTACHMENT},
+		samples = MSAA_SAMPLES,
+	)
+	data.bright_resolve_image = vk_create_image(
+		sw,
+		sh,
+		.R16G16B16A16_SFLOAT,
+		{.COLOR_ATTACHMENT, .SAMPLED},
+	)
+	for i in 0 ..< 2 {
+		data.pingpong_images[i] = vk_create_image(
+			max(1, sw / 2),
+			max(1, sh / 2),
+			.R16G16B16A16_SFLOAT,
+			{.COLOR_ATTACHMENT, .SAMPLED},
+		)
+	}
+
 
 	if data.depth_image.image != 0 {
 		vk_destroy_image(&data.depth_image)
@@ -565,12 +609,17 @@ create_graphics_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 		alphaBlendOp        = .ADD,
 	}
 
+	color_blend_attachments := [2]vk.PipelineColorBlendAttachmentState {
+		color_blend_attachment,
+		color_blend_attachment,
+	}
+
 	color_blending := vk.PipelineColorBlendStateCreateInfo {
 		sType           = .PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 		logicOpEnable   = false,
 		logicOp         = .COPY,
-		attachmentCount = 1,
-		pAttachments    = &color_blend_attachment,
+		attachmentCount = 2,
+		pAttachments    = &color_blend_attachments[0],
 		blendConstants  = {0.0, 0.0, 0.0, 0.0},
 	}
 
@@ -601,12 +650,14 @@ create_graphics_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 	}
 
 	// 11. Dynamic rendering formats (color + D32_SFLOAT depth)
+	hdr_formats := [2]vk.Format{.R16G16B16A16_SFLOAT, .R16G16B16A16_SFLOAT}
 	rendering_info := vk.PipelineRenderingCreateInfo {
 		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
-		colorAttachmentCount    = 1,
-		pColorAttachmentFormats = &init.swapchain.vk_image_format,
+		colorAttachmentCount    = 2,
+		pColorAttachmentFormats = &hdr_formats[0],
 		depthAttachmentFormat   = .D32_SFLOAT,
 	}
+
 
 	// 12. Create graphics pipeline
 	pipeline_info := vk.GraphicsPipelineCreateInfo {
@@ -726,10 +777,14 @@ create_skybox_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 		colorWriteMask = {.R, .G, .B, .A},
 		blendEnable    = false,
 	}
+	color_blend_attachments := [2]vk.PipelineColorBlendAttachmentState {
+		color_blend_attachment,
+		color_blend_attachment,
+	}
 	color_blending := vk.PipelineColorBlendStateCreateInfo {
 		sType           = .PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-		attachmentCount = 1,
-		pAttachments    = &color_blend_attachment,
+		attachmentCount = 2,
+		pAttachments    = &color_blend_attachments[0],
 	}
 
 	// Push constant for skybox_vp (mat4) + Set 0 for cubemap sampler
@@ -755,10 +810,11 @@ create_skybox_pipeline :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 		return
 	}
 
+	hdr_formats := [2]vk.Format{.R16G16B16A16_SFLOAT, .R16G16B16A16_SFLOAT}
 	rendering_info := vk.PipelineRenderingCreateInfo {
 		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
-		colorAttachmentCount    = 1,
-		pColorAttachmentFormats = &init.swapchain.vk_image_format,
+		colorAttachmentCount    = 2,
+		pColorAttachmentFormats = &hdr_formats[0],
 		depthAttachmentFormat   = .D32_SFLOAT,
 	}
 
@@ -968,6 +1024,17 @@ vulkan_cleanup :: proc() {
 
 	// Destroy depth image & swapchain
 	vk_destroy_image(&data.msaa_color_image)
+	vk_destroy_image(&data.hdr_resolve_image)
+	vk_destroy_image(&data.msaa_bright_image)
+	vk_destroy_image(&data.bright_resolve_image)
+	vk_destroy_image(&data.pingpong_images[0])
+	vk_destroy_image(&data.pingpong_images[1])
+	vk.DestroySampler(init.device.vk_device, data.bloom_sampler, nil)
+	vk.DestroyPipeline(init.device.vk_device, data.blur_pipeline, nil)
+	vk.DestroyPipeline(init.device.vk_device, data.composite_pipeline, nil)
+	vk.DestroyPipelineLayout(init.device.vk_device, data.bloom_pipeline_layout, nil)
+	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.bloom_set_layout, nil)
+
 	vk_destroy_image(&data.depth_image)
 	vkb.swapchain_destroy_image_views(init.swapchain, data.swapchain_image_views)
 	delete(data.swapchain_image_views)
@@ -994,6 +1061,7 @@ init_vulkan :: proc(window: ^sdl.Window) -> (ok: bool) {
 	if !create_skybox_pipeline(vk_init, vk_render_data) {return}
 	if !create_command_pool(vk_init, vk_render_data) {return}
 	if !create_shadow_pipelines(vk_init, vk_render_data) {return}
+	if !create_bloom_pipelines(vk_init, vk_render_data) {return}
 	if !create_command_buffers(vk_init, vk_render_data) {return}
 	if !create_sync_objects(vk_init, vk_render_data) {return}
 	return true
@@ -1103,16 +1171,46 @@ vulkan_begin_drawing :: proc() {
 		{.DEPTH},
 	)
 
-	color_attachment := vk.RenderingAttachmentInfo {
-		sType = .RENDERING_ATTACHMENT_INFO,
-		imageView = data.msaa_color_image.view,
-		imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
-		resolveMode = {.AVERAGE},
-		resolveImageView = data.swapchain_image_views[image_index],
-		resolveImageLayout = .COLOR_ATTACHMENT_OPTIMAL,
-		loadOp = .CLEAR,
-		storeOp = .DONT_CARE,
-		clearValue = {color = {float32 = {0.2, 0.3, 0.3, 1.0}}},
+	vk_transition_image(cmd, data.msaa_color_image.image, .UNDEFINED, .COLOR_ATTACHMENT_OPTIMAL)
+	vk_transition_image(cmd, data.hdr_resolve_image.image, .UNDEFINED, .COLOR_ATTACHMENT_OPTIMAL)
+	vk_transition_image(cmd, data.msaa_bright_image.image, .UNDEFINED, .COLOR_ATTACHMENT_OPTIMAL)
+	vk_transition_image(
+		cmd,
+		data.bright_resolve_image.image,
+		.UNDEFINED,
+		.COLOR_ATTACHMENT_OPTIMAL,
+	)
+	vk_transition_image(
+		cmd,
+		data.depth_image.image,
+		.UNDEFINED,
+		.DEPTH_ATTACHMENT_OPTIMAL,
+		{.DEPTH},
+	)
+
+	color_attachments := [2]vk.RenderingAttachmentInfo {
+		{
+			sType = .RENDERING_ATTACHMENT_INFO,
+			imageView = data.msaa_color_image.view,
+			imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+			resolveMode = {.AVERAGE},
+			resolveImageView = data.hdr_resolve_image.view,
+			resolveImageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+			loadOp = .CLEAR,
+			storeOp = .DONT_CARE,
+			clearValue = {color = {float32 = {0.2, 0.3, 0.3, 1.0}}},
+		},
+		{
+			sType = .RENDERING_ATTACHMENT_INFO,
+			imageView = data.msaa_bright_image.view,
+			imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+			resolveMode = {.AVERAGE},
+			resolveImageView = data.bright_resolve_image.view,
+			resolveImageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+			loadOp = .CLEAR,
+			storeOp = .DONT_CARE,
+			clearValue = {color = {float32 = {0.0, 0.0, 0.0, 1.0}}},
+		},
 	}
 
 	depth_attachment := vk.RenderingAttachmentInfo {
@@ -1128,8 +1226,8 @@ vulkan_begin_drawing :: proc() {
 		sType = .RENDERING_INFO,
 		renderArea = {offset = {0, 0}, extent = init.swapchain.vk_extent},
 		layerCount = 1,
-		colorAttachmentCount = 1,
-		pColorAttachments = &color_attachment,
+		colorAttachmentCount = 2,
+		pColorAttachments = &color_attachments[0],
 		pDepthAttachment = &depth_attachment,
 	}
 
@@ -1224,12 +1322,237 @@ vulkan_end_drawing :: proc() {
 		cmd := data.command_buffers[image_index]
 
 		vk.CmdEndRendering(cmd)
+
+		// Transition resolved HDR & bright targets for sampling
+		vk_transition_image(
+			cmd,
+			data.hdr_resolve_image.image,
+			.COLOR_ATTACHMENT_OPTIMAL,
+			.SHADER_READ_ONLY_OPTIMAL,
+		)
+		vk_transition_image(
+			cmd,
+			data.bright_resolve_image.image,
+			.COLOR_ATTACHMENT_OPTIMAL,
+			.SHADER_READ_ONLY_OPTIMAL,
+		)
+
+		// Ping-pong Gaussian blur passes (half-res)
+		bw := max(1, init.swapchain.vk_extent.width / 2)
+		bh := max(1, init.swapchain.vk_extent.height / 2)
+		blur_vp := vk.Viewport{0, 0, f32(bw), f32(bh), 0, 1}
+		blur_sc := vk.Rect2D{{0, 0}, {bw, bh}}
+
+		pool := data.frame_desc_pools[data.current_frame]
+		vk.CmdBindPipeline(cmd, .GRAPHICS, data.blur_pipeline)
+		vk.CmdSetViewport(cmd, 0, 1, &blur_vp)
+		vk.CmdSetScissor(cmd, 0, 1, &blur_sc)
+
+		for i in 0 ..< 8 {
+			target_idx := i % 2
+			src_view :=
+				i == 0 ? data.bright_resolve_image.view : data.pingpong_images[1 - target_idx].view
+
+			vk_transition_image(
+				cmd,
+				data.pingpong_images[target_idx].image,
+				.UNDEFINED,
+				.COLOR_ATTACHMENT_OPTIMAL,
+			)
+
+			blur_att := vk.RenderingAttachmentInfo {
+				sType       = .RENDERING_ATTACHMENT_INFO,
+				imageView   = data.pingpong_images[target_idx].view,
+				imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+				loadOp      = .DONT_CARE,
+				storeOp     = .STORE,
+			}
+			blur_rend := vk.RenderingInfo {
+				sType                = .RENDERING_INFO,
+				renderArea           = {{0, 0}, {bw, bh}},
+				layerCount           = 1,
+				colorAttachmentCount = 1,
+				pColorAttachments    = &blur_att,
+			}
+			vk.CmdBeginRendering(cmd, &blur_rend)
+
+			blur_set: vk.DescriptorSet
+			alloc_info := vk.DescriptorSetAllocateInfo {
+				sType              = .DESCRIPTOR_SET_ALLOCATE_INFO,
+				descriptorPool     = pool,
+				descriptorSetCount = 1,
+				pSetLayouts        = &data.bloom_set_layout,
+			}
+			assert(
+				vk.AllocateDescriptorSets(init.device.vk_device, &alloc_info, &blur_set) ==
+				.SUCCESS,
+			)
+
+			img0 := vk.DescriptorImageInfo{data.bloom_sampler, src_view, .SHADER_READ_ONLY_OPTIMAL}
+			writes := [2]vk.WriteDescriptorSet {
+				{
+					sType = .WRITE_DESCRIPTOR_SET,
+					dstSet = blur_set,
+					dstBinding = 0,
+					descriptorCount = 1,
+					descriptorType = .COMBINED_IMAGE_SAMPLER,
+					pImageInfo = &img0,
+				},
+				{
+					sType = .WRITE_DESCRIPTOR_SET,
+					dstSet = blur_set,
+					dstBinding = 1,
+					descriptorCount = 1,
+					descriptorType = .COMBINED_IMAGE_SAMPLER,
+					pImageInfo = &img0,
+				},
+			}
+			vk.UpdateDescriptorSets(init.device.vk_device, 2, &writes[0], 0, nil)
+			vk.CmdBindDescriptorSets(
+				cmd,
+				.GRAPHICS,
+				data.bloom_pipeline_layout,
+				0,
+				1,
+				&blur_set,
+				0,
+				nil,
+			)
+
+			bpc := BloomPushConstants {
+				horizontal      = i32(target_idx),
+				bloom_intensity = 3.5,
+				exposure        = 1.0,
+			}
+			vk.CmdPushConstants(
+				cmd,
+				data.bloom_pipeline_layout,
+				{.FRAGMENT},
+				0,
+				size_of(BloomPushConstants),
+				&bpc,
+			)
+			vk.CmdDraw(cmd, 3, 1, 0, 0)
+
+			vk.CmdEndRendering(cmd)
+			vk_transition_image(
+				cmd,
+				data.pingpong_images[target_idx].image,
+				.COLOR_ATTACHMENT_OPTIMAL,
+				.SHADER_READ_ONLY_OPTIMAL,
+			)
+		}
+
+		// Final Tone-Mapping Composite onto Swapchain
+		vk_transition_image(
+			cmd,
+			data.swapchain_images[image_index],
+			.UNDEFINED,
+			.COLOR_ATTACHMENT_OPTIMAL,
+		)
+		comp_att := vk.RenderingAttachmentInfo {
+			sType       = .RENDERING_ATTACHMENT_INFO,
+			imageView   = data.swapchain_image_views[image_index],
+			imageLayout = .COLOR_ATTACHMENT_OPTIMAL,
+			loadOp      = .DONT_CARE,
+			storeOp     = .STORE,
+		}
+		comp_rend := vk.RenderingInfo {
+			sType                = .RENDERING_INFO,
+			renderArea           = {{0, 0}, init.swapchain.vk_extent},
+			layerCount           = 1,
+			colorAttachmentCount = 1,
+			pColorAttachments    = &comp_att,
+		}
+		vk.CmdBeginRendering(cmd, &comp_rend)
+
+		full_vp := vk.Viewport {
+			0,
+			0,
+			f32(init.swapchain.vk_extent.width),
+			f32(init.swapchain.vk_extent.height),
+			0,
+			1,
+		}
+		full_sc := vk.Rect2D{{0, 0}, init.swapchain.vk_extent}
+		vk.CmdBindPipeline(cmd, .GRAPHICS, data.composite_pipeline)
+		vk.CmdSetViewport(cmd, 0, 1, &full_vp)
+		vk.CmdSetScissor(cmd, 0, 1, &full_sc)
+
+		comp_set: vk.DescriptorSet
+		comp_alloc := vk.DescriptorSetAllocateInfo {
+			sType              = .DESCRIPTOR_SET_ALLOCATE_INFO,
+			descriptorPool     = pool,
+			descriptorSetCount = 1,
+			pSetLayouts        = &data.bloom_set_layout,
+		}
+		assert(
+			vk.AllocateDescriptorSets(init.device.vk_device, &comp_alloc, &comp_set) == .SUCCESS,
+		)
+
+		hdr_info := vk.DescriptorImageInfo {
+			data.bloom_sampler,
+			data.hdr_resolve_image.view,
+			.SHADER_READ_ONLY_OPTIMAL,
+		}
+		bloom_info := vk.DescriptorImageInfo {
+			data.bloom_sampler,
+			data.pingpong_images[1].view,
+			.SHADER_READ_ONLY_OPTIMAL,
+		}
+		comp_writes := [2]vk.WriteDescriptorSet {
+			{
+				sType = .WRITE_DESCRIPTOR_SET,
+				dstSet = comp_set,
+				dstBinding = 0,
+				descriptorCount = 1,
+				descriptorType = .COMBINED_IMAGE_SAMPLER,
+				pImageInfo = &hdr_info,
+			},
+			{
+				sType = .WRITE_DESCRIPTOR_SET,
+				dstSet = comp_set,
+				dstBinding = 1,
+				descriptorCount = 1,
+				descriptorType = .COMBINED_IMAGE_SAMPLER,
+				pImageInfo = &bloom_info,
+			},
+		}
+		vk.UpdateDescriptorSets(init.device.vk_device, 2, &comp_writes[0], 0, nil)
+		vk.CmdBindDescriptorSets(
+			cmd,
+			.GRAPHICS,
+			data.bloom_pipeline_layout,
+			0,
+			1,
+			&comp_set,
+			0,
+			nil,
+		)
+
+		cpc := BloomPushConstants {
+			horizontal      = 0,
+			bloom_intensity = 0.8,
+			exposure        = 1.0,
+		}
+		vk.CmdPushConstants(
+			cmd,
+			data.bloom_pipeline_layout,
+			{.FRAGMENT},
+			0,
+			size_of(BloomPushConstants),
+			&cpc,
+		)
+		vk.CmdDraw(cmd, 3, 1, 0, 0)
+
+		vk.CmdEndRendering(cmd)
 		vk_transition_image(
 			cmd,
 			data.swapchain_images[image_index],
 			.COLOR_ATTACHMENT_OPTIMAL,
 			.PRESENT_SRC_KHR,
 		)
+
 		assert(vk.EndCommandBuffer(cmd) == .SUCCESS)
 
 		wait_semaphores := []vk.Semaphore{data.available_semaphores[data.current_frame]}
@@ -1524,6 +1847,158 @@ create_shadow_pipelines :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 		log.fatalf("Failed to create point shadow pipeline: [%v]", res)
 		return
 	}
+
+	return true
+}
+
+BloomPushConstants :: struct {
+	horizontal:      i32,
+	bloom_intensity: f32,
+	exposure:        f32,
+	_pad:            f32,
+}
+
+create_bloom_pipelines :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
+	dev := init.device.vk_device
+
+	sampler_info := vk.SamplerCreateInfo {
+		sType        = .SAMPLER_CREATE_INFO,
+		magFilter    = .LINEAR,
+		minFilter    = .LINEAR,
+		mipmapMode   = .NEAREST,
+		addressModeU = .CLAMP_TO_EDGE,
+		addressModeV = .CLAMP_TO_EDGE,
+		addressModeW = .CLAMP_TO_EDGE,
+		maxLod       = 1.0,
+	}
+	if vk.CreateSampler(dev, &sampler_info, nil, &data.bloom_sampler) != .SUCCESS do return
+
+	bindings := [2]vk.DescriptorSetLayoutBinding {
+		{
+			binding = 0,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
+		{
+			binding = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
+	}
+	set_info := vk.DescriptorSetLayoutCreateInfo {
+		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+		bindingCount = 2,
+		pBindings    = &bindings[0],
+	}
+	if vk.CreateDescriptorSetLayout(dev, &set_info, nil, &data.bloom_set_layout) != .SUCCESS do return
+
+	push_range := vk.PushConstantRange {
+		stageFlags = {.FRAGMENT},
+		offset     = 0,
+		size       = size_of(BloomPushConstants),
+	}
+	layout_info := vk.PipelineLayoutCreateInfo {
+		sType                  = .PIPELINE_LAYOUT_CREATE_INFO,
+		setLayoutCount         = 1,
+		pSetLayouts            = &data.bloom_set_layout,
+		pushConstantRangeCount = 1,
+		pPushConstantRanges    = &push_range,
+	}
+	if vk.CreatePipelineLayout(dev, &layout_info, nil, &data.bloom_pipeline_layout) != .SUCCESS do return
+
+	bloom_code := #load("../shaders/bloom.spv")
+	bloom_module := create_shader_module(init, bloom_code) or_return
+	defer vk.DestroyShaderModule(dev, bloom_module, nil)
+
+	vertex_input := vk.PipelineVertexInputStateCreateInfo {
+		sType = .PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
+	}
+	input_assembly := vk.PipelineInputAssemblyStateCreateInfo {
+		sType    = .PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		topology = .TRIANGLE_LIST,
+	}
+	dynamic_states := [2]vk.DynamicState{.VIEWPORT, .SCISSOR}
+	dynamic_state := vk.PipelineDynamicStateCreateInfo {
+		sType             = .PIPELINE_DYNAMIC_STATE_CREATE_INFO,
+		dynamicStateCount = 2,
+		pDynamicStates    = &dynamic_states[0],
+	}
+	viewport_state := vk.PipelineViewportStateCreateInfo {
+		sType         = .PIPELINE_VIEWPORT_STATE_CREATE_INFO,
+		viewportCount = 1,
+		scissorCount  = 1,
+	}
+	rasterizer := vk.PipelineRasterizationStateCreateInfo {
+		sType       = .PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
+		polygonMode = .FILL,
+		lineWidth   = 1.0,
+	}
+	multisampling := vk.PipelineMultisampleStateCreateInfo {
+		sType                = .PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		rasterizationSamples = {._1},
+	}
+	depth_stencil := vk.PipelineDepthStencilStateCreateInfo {
+		sType = .PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
+	}
+	blend_att := vk.PipelineColorBlendAttachmentState {
+		colorWriteMask = {.R, .G, .B, .A},
+	}
+	blending := vk.PipelineColorBlendStateCreateInfo {
+		sType           = .PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
+		attachmentCount = 1,
+		pAttachments    = &blend_att,
+	}
+
+	blur_stages := [2]vk.PipelineShaderStageCreateInfo {
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.VERTEX},
+			module = bloom_module,
+			pName = "vertMain",
+		},
+		{
+			sType = .PIPELINE_SHADER_STAGE_CREATE_INFO,
+			stage = {.FRAGMENT},
+			module = bloom_module,
+			pName = "fragBlur",
+		},
+	}
+	hdr_fmt := vk.Format.R16G16B16A16_SFLOAT
+	blur_rend := vk.PipelineRenderingCreateInfo {
+		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
+		colorAttachmentCount    = 1,
+		pColorAttachmentFormats = &hdr_fmt,
+	}
+	blur_info := vk.GraphicsPipelineCreateInfo {
+		sType               = .GRAPHICS_PIPELINE_CREATE_INFO,
+		stageCount          = 2,
+		pStages             = &blur_stages[0],
+		pVertexInputState   = &vertex_input,
+		pInputAssemblyState = &input_assembly,
+		pViewportState      = &viewport_state,
+		pRasterizationState = &rasterizer,
+		pMultisampleState   = &multisampling,
+		pDepthStencilState  = &depth_stencil,
+		pColorBlendState    = &blending,
+		pDynamicState       = &dynamic_state,
+		layout              = data.bloom_pipeline_layout,
+		pNext               = &blur_rend,
+	}
+	if vk.CreateGraphicsPipelines(dev, 0, 1, &blur_info, nil, &data.blur_pipeline) != .SUCCESS do return
+
+	comp_stages := blur_stages
+	comp_stages[1].pName = "fragComposite"
+	comp_rend := vk.PipelineRenderingCreateInfo {
+		sType                   = .PIPELINE_RENDERING_CREATE_INFO,
+		colorAttachmentCount    = 1,
+		pColorAttachmentFormats = &init.swapchain.vk_image_format,
+	}
+	comp_info := blur_info
+	comp_info.pStages = &comp_stages[0]
+	comp_info.pNext = &comp_rend
+	if vk.CreateGraphicsPipelines(dev, 0, 1, &comp_info, nil, &data.composite_pipeline) != .SUCCESS do return
 
 	return true
 }

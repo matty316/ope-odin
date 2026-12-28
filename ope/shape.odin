@@ -102,6 +102,7 @@ draw_shape :: proc(
 	color: Color = WHITE,
 	tiling: f32 = 1,
 	shininess: f32 = 16,
+	emissive: f32 = 0,
 ) {
 	angle_radians := linalg.to_radians(angle)
 
@@ -152,6 +153,11 @@ draw_shape :: proc(
 			)
 		}
 	case .Vulkan:
+		if (vk_context.data.rendering_shadow || vk_context.data.rendering_point_shadow) &&
+		   emissive > 0.0 {
+			return
+		}
+
 		switch s in shape {
 		case Triangle:
 			triangle: VkTriangle = s.(VkTriangle)
@@ -166,6 +172,7 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
 		case Quad:
 			quad: VkQuad = s.(VkQuad)
@@ -180,6 +187,7 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
 		case Cube:
 			cube: VkCube = s.(VkCube)
@@ -194,7 +202,9 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
+
 		}
 	case .Metal:
 		when ODIN_OS == .Darwin {
@@ -256,6 +266,7 @@ draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, til
 		diffuse = diffuse,
 		specular = specular,
 		tiling = tiling,
+		emissive = 0,
 	)
 }
 

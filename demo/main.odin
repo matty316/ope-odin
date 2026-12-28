@@ -8,6 +8,8 @@ specular: ope.Texture
 floor_diff: ope.Texture
 floor_spec: ope.Texture
 
+LIGHT_POS: [3]f32 : {0, 2, 0}
+
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
 	ope.init("ope window", 1280, 720, false, .Vulkan) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
@@ -18,8 +20,9 @@ main :: proc() {
 	floor_diff = ope.load_texture("../textures/Mosaic_BaseColor.png")
 	floor_spec = ope.load_texture("../textures/Mosaic_Metallic.png")
 
-	ope.add_dir_light()
-	// ope.add_point_light({0, 2, 0})
+	// ope.add_dir_light()
+	ope.add_point_light(LIGHT_POS)
+	lightCube := ope.create_cube()
 
 	ope.create_skybox(
 		{
@@ -50,6 +53,8 @@ main :: proc() {
 		ope.begin_drawing()
 
 		render_scene()
+
+		ope.draw_shape(&lightCube, LIGHT_POS, scale = 0.1, emissive = 1000.0)
 
 		ope.draw_skybox()
 

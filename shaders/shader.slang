@@ -32,6 +32,8 @@ struct ObjectPushConstants {
     float4 color;
     float tiling;
     float shininess;
+    float emissive;
+    float _pad;
 };
 
 [[vk::binding(0, 0)]]
@@ -154,19 +156,35 @@ float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 vi
     return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
+struct FragOutput {
+    float4 color       : SV_Target0;
+    float4 brightColor : SV_Target1;
+};
+
 [shader("fragment")]
-float4 fragMain(VSOutput input) : SV_Target {
-    float3 norm = normalize(input.normal);
-    float3 viewDir = normalize(scene.view_pos - input.frag_pos);
+FragOutput fragMain(VSOutput input) {
+    FragOutput output;
+    float3 result;
 
-    float3 diffTexture = diffuseSampler.Sample(input.uv * pc.tiling).rgb;
-    float3 specTexture = specularSampler.Sample(input.uv * pc.tiling).rgb;
+    if (pc.emissive > 0.0) {
+        result = pc.color.rgb * pc.emissive;
+    } else {
+        float3 norm = normalize(input.normal);
+        float3 viewDir = normalize(scene.view_pos - input.frag_pos);
 
-    float3 result = calcDirLight(scene.dirLight, norm, viewDir, diffTexture, specTexture, input.frag_pos_light_space);
-    int count = min(scene.numOfPointLights, MAX_POINT_LIGHTS);
-    for (int i = 0; i < count; i++) {
-        result += calcPointLight(scene.pointLights[i], norm, input.frag_pos, viewDir, diffTexture, specTexture, i);
+        float3 diffTexture = diffuseSampler.Sample(input.uv * pc.tiling).rgb;
+        float3 specTexture = specularSampler.Sample(input.uv * pc.tiling).rgb;
+
+        result = calcDirLight(scene.dirLight, norm, viewDir, diffTexture, specTexture, input.frag_pos_light_space);
+        int count = min(scene.numOfPointLights, MAX_POINT_LIGHTS);
+        for (int i = 0; i < count; i++) {
+            result += calcPointLight(scene.pointLights[i], norm, input.frag_pos, viewDir, diffTexture, specTexture, i);
+        }
+        result *= pc.color.rgb;
     }
 
-    return float4(result, 1.0) * pc.color;
+    output.color = float4(result, pc.color.a);
+    float brightness = dot(result, float3(0.2126, 0.7152, 0.0722));
+    output.brightColor = (brightness > 1.0) ? float4(result, 1.0) : float4(0.0, 0.0, 0.0, 1.0);
+    return output;
 }

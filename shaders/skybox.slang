@@ -25,8 +25,15 @@ VSOutput vertMain(VSInput input) {
     output.pos = pos.xyww;
     return output;
 }
+struct SkyboxFragOutput {
+    float4 color       : SV_Target0;
+    float4 brightColor : SV_Target1;
+};
 
 [shader("fragment")]
-float4 fragMain(VSOutput input) : SV_Target {
-    return skybox.Sample(input.TexCoords);
+SkyboxFragOutput fragMain(VSOutput input) {
+    SkyboxFragOutput output;
+    output.color = skybox.Sample(input.TexCoords);
+    output.brightColor = float4(0.0, 0.0, 0.0, 1.0);
+    return output;
 }
