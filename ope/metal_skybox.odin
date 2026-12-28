@@ -9,9 +9,9 @@ mtl_create_skybox :: proc(paths: [6]cstring) {
 mtl_draw_skybox :: proc() {
 	enc := mtl_context.render_command_encoder
 
-	view := get_view(&mtl_context.camera)
+	view := get_view(&ope_context.camera)
 	view[3] = {0, 0, 0, 1}
-	proj := get_proj(mtl_context.window)
+	proj := get_proj(ope_context.window)
 
 	uniforms := mtl_context.vertex_uniforms
 	uniforms.vp = proj * view

@@ -24,6 +24,8 @@ OpeContext :: struct {
 	last_x, last_y:        f32,
 	delta_time, last_time: f32,
 	num_of_point_lights:   i32,
+	dir_light:             DirLight,
+	point_lights:          [MAX_POINT_LIGHTS]PointLight,
 }
 
 ope_context: OpeContext

@@ -81,13 +81,13 @@ metal_draw_triangle :: proc(
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		view_pos            = mtl_context.camera.position,
+		view_pos            = ope_context.camera.position,
 		color               = color,
 		tiling              = tiling,
 		shininess           = shininess,
-		dirLight            = mtl_context.dirLight,
-		point_lights        = mtl_context.point_lights,
-		num_of_point_lights = mtl_context.num_of_point_lights,
+		dirLight            = ope_context.dir_light,
+		point_lights        = ope_context.point_lights,
+		num_of_point_lights = ope_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
@@ -127,13 +127,13 @@ metal_draw_quad :: proc(
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		view_pos            = mtl_context.camera.position,
+		view_pos            = ope_context.camera.position,
 		color               = color,
 		tiling              = tiling,
 		shininess           = shininess,
-		dirLight            = mtl_context.dirLight,
-		point_lights        = mtl_context.point_lights,
-		num_of_point_lights = mtl_context.num_of_point_lights,
+		dirLight            = ope_context.dir_light,
+		point_lights        = ope_context.point_lights,
+		num_of_point_lights = ope_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
@@ -179,13 +179,13 @@ metal_draw_cube :: proc(
 	)
 
 	fragment_uniforms := MetalFragmentUniforms {
-		view_pos            = mtl_context.camera.position,
+		view_pos            = ope_context.camera.position,
 		color               = color,
 		tiling              = tiling,
 		shininess           = shininess,
-		dirLight            = mtl_context.dirLight,
-		point_lights        = mtl_context.point_lights,
-		num_of_point_lights = mtl_context.num_of_point_lights,
+		dirLight            = ope_context.dir_light,
+		point_lights        = ope_context.point_lights,
+		num_of_point_lights = ope_context.num_of_point_lights,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(

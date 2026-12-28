@@ -13,7 +13,6 @@ import "core:os"
 SHADER :: #load("../shaders/shader.metal", cstring)
 
 MetalContext :: struct {
-	window:                 glfw.WindowHandle,
 	device:                 ^mtl.Device,
 	metal_drawable:         ^ca.MetalDrawable,
 	metal_layer:            ^ca.MetalLayer,
@@ -22,16 +21,9 @@ MetalContext :: struct {
 	render_command_encoder: ^mtl.RenderCommandEncoder,
 	command_buffer:         ^mtl.CommandBuffer,
 	render_pass_desc:       ^mtl.RenderPassDescriptor,
-	camera:                 Camera,
-	first_mouse:            bool,
-	last_x, last_y:         f32,
-	delta_time, last_time:  f32,
 	vertex_uniforms:        MetalVertexUniforms,
 	depth_texture:          ^mtl.Texture,
 	depth_stencil_state:    ^mtl.DepthStencilState,
-	dirLight:               DirLight,
-	point_lights:           [MAX_POINT_LIGHTS]PointLight,
-	num_of_point_lights:    i32,
 	skybox_cube:            MetalCube,
 	skybox_texture:         MetalTexture,
 	skybox_pipeline:        ^mtl.RenderPipelineState,
@@ -55,34 +47,28 @@ MetalFragmentUniforms :: struct {
 }
 
 init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
-	mtl_context = {
-		camera      = camera(),
-		first_mouse = true,
-		last_x      = f32(w) / 2,
-		last_y      = f32(h) / 2,
-		delta_time  = 0,
-	}
+
 	mtl_context.device = mtl.CreateSystemDefaultDevice()
 
 	glfw.Init()
 
-	mtl_context.last_time = f32(glfw.GetTime())
+	ope_context.last_time = f32(glfw.GetTime())
 
 	glfw.WindowHint(glfw.CLIENT_API, glfw.NO_API)
-	mtl_context.window = glfw.CreateWindow(
+	ope_context.window = glfw.CreateWindow(
 		w,
 		h,
 		title,
 		fullscreen ? glfw.GetPrimaryMonitor() : nil,
 		nil,
 	)
-	assert(mtl_context.window != nil)
+	assert(ope_context.window != nil)
 
-	w, h := glfw.GetFramebufferSize(mtl_context.window)
-	glfw.SetCursorPosCallback(mtl_context.window, mouse_callback)
-	glfw.SetInputMode(mtl_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
+	w, h := glfw.GetFramebufferSize(ope_context.window)
+	glfw.SetCursorPosCallback(ope_context.window, mouse_callback)
+	glfw.SetInputMode(ope_context.window, glfw.CURSOR, glfw.CURSOR_DISABLED)
 
-	metal_window := glfw.GetCocoaWindow(mtl_context.window)
+	metal_window := glfw.GetCocoaWindow(ope_context.window)
 	assert(metal_window != nil)
 
 	mtl_context.metal_layer = ca.MetalLayer.layer()
@@ -187,15 +173,15 @@ init_metal :: proc(title: cstring, w, h: i32, fullscreen: bool) -> bool {
 }
 
 metal_window_should_close :: proc() -> bool {
-	return bool(glfw.WindowShouldClose(mtl_context.window))
+	return bool(glfw.WindowShouldClose(ope_context.window))
 }
 
 metal_begin_drawing :: proc() {
 	current_time := f32(glfw.GetTime())
-	mtl_context.delta_time = current_time - mtl_context.last_time
-	mtl_context.last_time = current_time
+	ope_context.delta_time = current_time - ope_context.last_time
+	ope_context.last_time = current_time
 
-	process_inputs(mtl_context.window)
+	process_inputs(ope_context.window)
 	mtl_context.metal_drawable = mtl_context.metal_layer->nextDrawable()
 
 	mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
@@ -207,7 +193,7 @@ metal_begin_drawing :: proc() {
 	color_desc->setClearColor(mtl.ClearColor{0.2, 0.3, 0.3, 1.0})
 	color_desc->setStoreAction(.Store)
 
-	w, h := glfw.GetFramebufferSize(mtl_context.window)
+	w, h := glfw.GetFramebufferSize(ope_context.window)
 	if w == 0 || h == 0 do return
 	if mtl_context.depth_texture == nil ||
 	   mtl_context.depth_texture->width() != ns.UInteger(w) ||
@@ -239,8 +225,8 @@ metal_begin_drawing :: proc() {
 	mtl_context.render_command_encoder->setCullMode(.Back)
 	mtl_context.render_command_encoder->setFrontFacingWinding(.CounterClockwise)
 
-	proj := get_proj(mtl_context.window)
-	view := get_view(&mtl_context.camera)
+	proj := get_proj(ope_context.window)
+	view := get_view(&ope_context.camera)
 
 	mtl_context.vertex_uniforms.vp = proj * view
 }
