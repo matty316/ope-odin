@@ -254,7 +254,8 @@ float3 calcPointLight(PointLight light,
                       float farPlane,
                       depthcube<float> shadowCube) {
   float3 lightDir = normalize(float3(light.position) - fragPos);
-  float diff = saturate(dot(normal, lightDir));
+  float wrap = 0.35;
+  float diff = saturate((dot(normal, lightDir) + wrap) / (1.0 + wrap));
   float3 halfwayDir = normalize(lightDir + viewDir);
   float spec = pow(saturate(dot(normal, halfwayDir)), shininess);
 
