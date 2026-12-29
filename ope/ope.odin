@@ -55,19 +55,17 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 
 	when ODIN_OS != .Darwin {
 		if backend == .Metal {
-			fmt.println(
-				"ope, metal is only available on apple platforms. try .OpenGL, .OpenGL3, or .Vulkan",
-			)
-			os.exit(1)
+			fmt.println("ope, metal is only available on apple platforms. switching to vulkan")
+			init_auto(title, w, h, fullscreen)
+			return
 		}
 	}
 
 	when ODIN_OS == .Darwin {
 		if backend == .OpenGL {
-			fmt.println(
-				"ope, opengl 4.6 not supported on apple platforms. try .Metal, .Vulkan or .OpenGL3",
-			)
-			os.exit(1)
+			fmt.println("ope, opengl 4.6 not supported on apple platforms. switching to metal")
+			init_auto(title, w, h, fullscreen)
+			return
 		}
 	}
 
