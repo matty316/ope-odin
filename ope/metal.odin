@@ -35,7 +35,7 @@ MetalContext :: struct {
 	light_space_mat:        matrix[4, 4]f32,
 	rendering_shadow:       bool,
 	point_shadow_pipeline:  ^mtl.RenderPipelineState,
-	point_shadow_maps:      [MAX_POINT_LIGHTS]^mtl.Texture,
+	point_shadow_maps:      [MAX_POINT_SHADOWS]^mtl.Texture,
 	rendering_point_shadow: bool,
 	point_shadow_mat:       matrix[4, 4]f32,
 	point_shadow_light_pos: [3]f32,
@@ -227,7 +227,7 @@ init_metal :: proc() -> bool {
 	)
 	cube_td->setUsage({.RenderTarget, .ShaderRead})
 	cube_td->setStorageMode(.Private)
-	for i in 0 ..< MAX_POINT_LIGHTS {
+	for i in 0 ..< MAX_POINT_SHADOWS {
 		mtl_context.point_shadow_maps[i] = mtl_context.device->newTextureWithDescriptor(cube_td)
 	}
 
@@ -399,7 +399,7 @@ metal_begin_drawing :: proc() {
 	mtl_context.vertex_uniforms.light_space_mat = mtl_context.light_space_mat
 
 	mtl_context.render_command_encoder->setFragmentTexture(mtl_context.shadow_depth_texture, 2)
-	for i in 0 ..< MAX_POINT_LIGHTS {
+	for i in 0 ..< MAX_POINT_SHADOWS {
 		mtl_context.render_command_encoder->setFragmentTexture(
 			mtl_context.point_shadow_maps[i],
 			ns.UInteger(3 + i),

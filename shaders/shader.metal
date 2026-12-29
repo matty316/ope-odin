@@ -1,7 +1,8 @@
 #include <metal_stdlib>
 using namespace metal;
 
-#define MAX_POINT_LIGHTS 4
+#define MAX_POINT_LIGHTS 16
+#define MAX_SHADOW_MAPS 4
 
 struct DirLight {
   packed_float3 direction;
@@ -103,7 +104,8 @@ float3 calcPointLight(PointLight light,
                       float3 diffuseSample,
                       float3 specularSample,
                       float farPlane,
-                      depthcube<float> shadowCube);
+                      depthcube<float> shadowCube,
+                      bool castShadow);
 
 float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> normalTex, sampler s);
 
@@ -128,7 +130,7 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
                                    texture2d<float> specularTexture [[texture(1)]],
                                    texture2d<float> normalTexture [[texture(7)]],
                                    depth2d<float> shadowMap [[texture(2)]],
-                                   array<depthcube<float>, MAX_POINT_LIGHTS> pointShadowMaps [[texture(3)]],
+                                   array<depthcube<float>, MAX_SHADOW_MAPS> pointShadowMaps [[texture(3)]],
                                    sampler shadowSampler [[sampler(1)]],
                                    constant FragmentUniforms& uniforms [[buffer(11)]]) {
   FragmentOut out;
@@ -174,7 +176,8 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
         diffuseSample,
         specularSample,
         uniforms.pointFarPlane,
-        pointShadowMaps[i]
+        pointShadowMaps[min(i, MAX_SHADOW_MAPS - 1)],
+        i < MAX_SHADOW_MAPS
       );
     }
 
@@ -228,6 +231,7 @@ float pointShadow(float3 fragPos,
                   PointLight light,
                   float farPlane,
                   depthcube<float> shadowCube) {
+
   constexpr sampler cubeSampler(coord::normalized, address::clamp_to_edge, filter::nearest);
   float3 lightDir = normalize(float3(light.position) - fragPos);
   float cosTheta = saturate(dot(normal, lightDir));
@@ -286,7 +290,8 @@ float3 calcPointLight(PointLight light,
                       float3 diffuseSample,
                       float3 specularSample,
                       float farPlane,
-                      depthcube<float> shadowCube) {
+                      depthcube<float> shadowCube,
+                      bool castShadow) {
   float3 lightDir = normalize(float3(light.position) - fragPos);
   float wrap = 0.35;
   float diff = saturate((dot(normal, lightDir) + wrap) / (1.0 + wrap));
@@ -299,7 +304,7 @@ float3 calcPointLight(PointLight light,
   float3 ambient = light.ambient * diffuseSample * attenuation;
   float3 diffuse = light.diffuse * diff * diffuseSample * attenuation;
   float3 specular = light.specular * spec * specularSample * attenuation;
-  float shadow = pointShadow(fragPos, geomNormal, viewPos, light, farPlane, shadowCube);
+  float shadow = castShadow ? pointShadow(fragPos, geomNormal, viewPos, light, farPlane, shadowCube) : 0.0;
   return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
