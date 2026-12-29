@@ -12,7 +12,7 @@ LIGHT_POS: [3]f32 : {0, 2, 0}
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .Vulkan) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .Metal) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
@@ -54,7 +54,7 @@ main :: proc() {
 
 		render_scene()
 
-		ope.draw_shape(&lightCube, LIGHT_POS, scale = 0.1, emissive = 1000.0)
+		ope.draw_shape(&lightCube, LIGHT_POS, scale = 0.25, emissive = 1000.0)
 
 		ope.draw_skybox()
 

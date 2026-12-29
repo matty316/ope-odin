@@ -39,6 +39,12 @@ MetalContext :: struct {
 	rendering_point_shadow: bool,
 	point_shadow_mat:       matrix[4, 4]f32,
 	point_shadow_light_pos: [3]f32,
+	hdr_color_texture:      ^mtl.Texture,
+	hdr_bright_texture:     ^mtl.Texture,
+	bloom_mips:             [4]^mtl.Texture,
+	downsample_pipeline:    ^mtl.RenderPipelineState,
+	upsample_pipeline:      ^mtl.RenderPipelineState,
+	composite_pipeline:     ^mtl.RenderPipelineState,
 }
 
 mtl_context: MetalContext
@@ -56,6 +62,7 @@ MetalFragmentUniforms :: struct {
 	point_lights:        [MAX_POINT_LIGHTS]PointLight,
 	num_of_point_lights: i32,
 	point_far_plane:     f32,
+	emissive:            f32,
 }
 
 MetalShadowUniforms :: struct {
@@ -63,6 +70,13 @@ MetalShadowUniforms :: struct {
 	vp:        matrix[4, 4]f32,
 	light_pos: [3]f32,
 	far_plane: f32,
+}
+
+MetalBloomUniforms :: struct {
+	filter_radius:       f32,
+	bloom_intensity:     f32,
+	exposure:            f32,
+	is_first_downsample: i32,
 }
 
 init_metal :: proc() -> bool {
@@ -118,14 +132,13 @@ init_metal :: proc() -> bool {
 
 	render_pipeline_desc->setVertexDescriptor(vertex_desc)
 
-	pixel_format := mtl_context.metal_layer->pixelFormat()
-	render_pipeline_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
+	// MRT HDR color attachments (0 = HDR color, 1 = Bright color)
+	render_pipeline_desc->colorAttachments()->object(0)->setPixelFormat(.RGBA16Float)
+	render_pipeline_desc->colorAttachments()->object(1)->setPixelFormat(.RGBA16Float)
 
 	depth_desc := mtl.DepthStencilDescriptor.alloc()->init()
-
 	depth_desc->setDepthCompareFunction(.Less)
 	depth_desc->setDepthWriteEnabled(true)
-
 	mtl_context.depth_stencil_state = mtl_context.device->newDepthStencilStateWithDescriptor(
 		depth_desc,
 	)
@@ -142,7 +155,7 @@ init_metal :: proc() -> bool {
 	}
 	assert(mtl_context.pipeline != nil)
 
-	// 1. Skybox Pipeline
+	// 1. Skybox Pipeline (MRT HDR outputs)
 	sb_vert_func := library->newFunctionWithName(ns.AT("skybox_vertex"))
 	sb_frag_func := library->newFunctionWithName(ns.AT("skybox_fragment"))
 
@@ -151,7 +164,8 @@ init_metal :: proc() -> bool {
 	sb_pipe_desc->setVertexFunction(sb_vert_func)
 	sb_pipe_desc->setFragmentFunction(sb_frag_func)
 	sb_pipe_desc->setVertexDescriptor(vertex_desc)
-	sb_pipe_desc->colorAttachments()->object(0)->setPixelFormat(pixel_format)
+	sb_pipe_desc->colorAttachments()->object(0)->setPixelFormat(.RGBA16Float)
+	sb_pipe_desc->colorAttachments()->object(1)->setPixelFormat(.RGBA16Float)
 	sb_pipe_desc->setDepthAttachmentPixelFormat(.Depth32Float)
 
 	sb_err: ^ns.Error
@@ -225,7 +239,110 @@ init_metal :: proc() -> bool {
 	samp_desc->setBorderColor(.OpaqueWhite)
 	mtl_context.shadow_sampler = mtl_context.device->newSamplerStateWithDescriptor(samp_desc)
 
+	// 6. Bloom Downsample, Upsample (Additive), and Composite Pipelines
+	bloom_vert := library->newFunctionWithName(ns.AT("bloom_vertex"))
+	down_frag := library->newFunctionWithName(ns.AT("bloom_downsample"))
+	up_frag := library->newFunctionWithName(ns.AT("bloom_upsample"))
+	comp_frag := library->newFunctionWithName(ns.AT("bloom_composite"))
+
+	down_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	down_desc->setVertexFunction(bloom_vert)
+	down_desc->setFragmentFunction(down_frag)
+	down_desc->colorAttachments()->object(0)->setPixelFormat(.RGBA16Float)
+	down_err: ^ns.Error
+	mtl_context.downsample_pipeline, down_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		down_desc,
+	)
+	assert(down_err == nil && mtl_context.downsample_pipeline != nil)
+
+	up_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	up_desc->setVertexFunction(bloom_vert)
+	up_desc->setFragmentFunction(up_frag)
+	up_att := up_desc->colorAttachments()->object(0)
+	up_att->setPixelFormat(.RGBA16Float)
+	up_att->setBlendingEnabled(true)
+	up_att->setRgbBlendOperation(.Add)
+	up_att->setAlphaBlendOperation(.Add)
+	up_att->setSourceRGBBlendFactor(.One)
+	up_att->setDestinationRGBBlendFactor(.One)
+	up_att->setSourceAlphaBlendFactor(.One)
+	up_att->setDestinationAlphaBlendFactor(.One)
+	up_err: ^ns.Error
+	mtl_context.upsample_pipeline, up_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		up_desc,
+	)
+	assert(up_err == nil && mtl_context.upsample_pipeline != nil)
+
+	comp_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	comp_desc->setVertexFunction(bloom_vert)
+	comp_desc->setFragmentFunction(comp_frag)
+	comp_desc->colorAttachments()->object(0)->setPixelFormat(
+		mtl_context.metal_layer->pixelFormat(),
+	)
+	comp_err: ^ns.Error
+	mtl_context.composite_pipeline, comp_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		comp_desc,
+	)
+	assert(comp_err == nil && mtl_context.composite_pipeline != nil)
+
 	return true
+}
+
+mtl_resize_hdr_targets :: proc(w, h: i32) {
+	if mtl_context.hdr_color_texture != nil &&
+	   mtl_context.hdr_color_texture->width() == ns.UInteger(w) &&
+	   mtl_context.hdr_color_texture->height() == ns.UInteger(h) {
+		return
+	}
+
+	if mtl_context.depth_texture != nil {mtl_context.depth_texture->release()}
+	if mtl_context.hdr_color_texture != nil {mtl_context.hdr_color_texture->release()}
+	if mtl_context.hdr_bright_texture != nil {mtl_context.hdr_bright_texture->release()}
+	for i in 0 ..< 4 {
+		if mtl_context.bloom_mips[i] != nil {mtl_context.bloom_mips[i]->release()}
+	}
+
+	mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(w), ns.Float(h)})
+
+	depth_td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+		.Depth32Float,
+		ns.UInteger(w),
+		ns.UInteger(h),
+		false,
+	)
+	depth_td->setUsage({.RenderTarget})
+	depth_td->setStorageMode(.Private)
+	mtl_context.depth_texture = mtl_context.device->newTextureWithDescriptor(depth_td)
+	depth_td->release()
+
+	hdr_td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+		.RGBA16Float,
+		ns.UInteger(w),
+		ns.UInteger(h),
+		false,
+	)
+	hdr_td->setUsage({.RenderTarget, .ShaderRead})
+	hdr_td->setStorageMode(.Private)
+	mtl_context.hdr_color_texture = mtl_context.device->newTextureWithDescriptor(hdr_td)
+	mtl_context.hdr_bright_texture = mtl_context.device->newTextureWithDescriptor(hdr_td)
+	hdr_td->release()
+
+	mw := w
+	mh := h
+	for i in 0 ..< 4 {
+		mw = max(1, mw / 2)
+		mh = max(1, mh / 2)
+		mip_td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+			.RGBA16Float,
+			ns.UInteger(mw),
+			ns.UInteger(mh),
+			false,
+		)
+		mip_td->setUsage({.RenderTarget, .ShaderRead})
+		mip_td->setStorageMode(.Private)
+		mtl_context.bloom_mips[i] = mtl_context.device->newTextureWithDescriptor(mip_td)
+		mip_td->release()
+	}
 }
 
 metal_begin_drawing :: proc() {
@@ -241,30 +358,24 @@ metal_begin_drawing :: proc() {
 		mtl_context.command_buffer = mtl_context.command_queue->commandBuffer()
 	}
 
-	mtl_context.render_pass_desc = mtl.RenderPassDescriptor.alloc()->init()
-	color_desc := mtl_context.render_pass_desc->colorAttachments()->object(0)
-	color_desc->setTexture(mtl_context.metal_drawable->texture())
-	color_desc->setLoadAction(.Clear)
-	color_desc->setClearColor(mtl.ClearColor{0.2, 0.3, 0.3, 1.0})
-	color_desc->setStoreAction(.Store)
-
 	w, h: i32
 	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
 	if w == 0 || h == 0 do return
-	if mtl_context.depth_texture == nil ||
-	   mtl_context.depth_texture->width() != ns.UInteger(w) ||
-	   mtl_context.depth_texture->height() != ns.UInteger(h) {
-		if mtl_context.depth_texture != nil {mtl_context.depth_texture->release()}
-		mtl_context.metal_layer->setDrawableSize(ns.Size{ns.Float(w), ns.Float(h)})
-		td := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
-			.Depth32Float,
-			ns.UInteger(w),
-			ns.UInteger(h),
-			false,
-		)
-		td->setUsage({.RenderTarget}); td->setStorageMode(.Private)
-		mtl_context.depth_texture = mtl_context.device->newTextureWithDescriptor(td); td->release()
-	}
+	mtl_resize_hdr_targets(w, h)
+
+	mtl_context.render_pass_desc = mtl.RenderPassDescriptor.alloc()->init()
+
+	color0 := mtl_context.render_pass_desc->colorAttachments()->object(0)
+	color0->setTexture(mtl_context.hdr_color_texture)
+	color0->setLoadAction(.Clear)
+	color0->setClearColor(mtl.ClearColor{0.2, 0.3, 0.3, 1.0})
+	color0->setStoreAction(.Store)
+
+	color1 := mtl_context.render_pass_desc->colorAttachments()->object(1)
+	color1->setTexture(mtl_context.hdr_bright_texture)
+	color1->setLoadAction(.Clear)
+	color1->setClearColor(mtl.ClearColor{0.0, 0.0, 0.0, 1.0})
+	color1->setStoreAction(.Store)
 
 	da := mtl_context.render_pass_desc->depthAttachment()
 	da->setTexture(mtl_context.depth_texture)
@@ -298,13 +409,95 @@ metal_begin_drawing :: proc() {
 }
 
 metal_end_drawing :: proc() {
+	// End main 3D HDR scene encoder
 	mtl_context.render_command_encoder->endEncoding()
+	mtl_context.render_pass_desc->release()
+
+	w := i32(mtl_context.hdr_color_texture->width())
+	h := i32(mtl_context.hdr_color_texture->height())
+
+	if w > 0 && h > 0 {
+		// 1. Downsample chain (hdr_bright_texture -> bloom_mips[0..3])
+		mw := w
+		mh := h
+		mip_sizes: [4][2]i32
+
+		for i in 0 ..< 4 {
+			mw = max(1, mw / 2)
+			mh = max(1, mh / 2)
+			mip_sizes[i] = {mw, mh}
+
+			rpd := mtl.RenderPassDescriptor.renderPassDescriptor()
+			ca0 := rpd->colorAttachments()->object(0)
+			ca0->setTexture(mtl_context.bloom_mips[i])
+			ca0->setLoadAction(.DontCare)
+			ca0->setStoreAction(.Store)
+
+			enc := mtl_context.command_buffer->renderCommandEncoderWithDescriptor(rpd)
+			enc->setViewport(mtl.Viewport{0, 0, f64(mw), f64(mh), 0, 1})
+			enc->setRenderPipelineState(mtl_context.downsample_pipeline)
+
+			src_tex := i == 0 ? mtl_context.hdr_bright_texture : mtl_context.bloom_mips[i - 1]
+			enc->setFragmentTexture(src_tex, 0)
+
+			u := MetalBloomUniforms {
+				is_first_downsample = i == 0 ? 1 : 0,
+			}
+			enc->setFragmentBytes(&u, size_of(MetalBloomUniforms), 11)
+			enc->drawPrimitives(.Triangle, 0, 3)
+			enc->endEncoding()
+		}
+
+		// 2. Additive upsample chain (mip 3 -> 2 -> 1 -> 0)
+		for i := 3; i > 0; i -= 1 {
+			dst_idx := i - 1
+			dw := mip_sizes[dst_idx][0]
+			dh := mip_sizes[dst_idx][1]
+
+			rpd := mtl.RenderPassDescriptor.renderPassDescriptor()
+			ca0 := rpd->colorAttachments()->object(0)
+			ca0->setTexture(mtl_context.bloom_mips[dst_idx])
+			ca0->setLoadAction(.Load)
+			ca0->setStoreAction(.Store)
+
+			enc := mtl_context.command_buffer->renderCommandEncoderWithDescriptor(rpd)
+			enc->setViewport(mtl.Viewport{0, 0, f64(dw), f64(dh), 0, 1})
+			enc->setRenderPipelineState(mtl_context.upsample_pipeline)
+			enc->setFragmentTexture(mtl_context.bloom_mips[i], 0)
+
+			u := MetalBloomUniforms {
+				filter_radius = 1.5,
+			}
+			enc->setFragmentBytes(&u, size_of(MetalBloomUniforms), 11)
+			enc->drawPrimitives(.Triangle, 0, 3)
+			enc->endEncoding()
+		}
+
+		// 3. Tone-map & composite onto swapchain drawable
+		comp_rpd := mtl.RenderPassDescriptor.renderPassDescriptor()
+		comp_ca := comp_rpd->colorAttachments()->object(0)
+		comp_ca->setTexture(mtl_context.metal_drawable->texture())
+		comp_ca->setLoadAction(.DontCare)
+		comp_ca->setStoreAction(.Store)
+
+		comp_enc := mtl_context.command_buffer->renderCommandEncoderWithDescriptor(comp_rpd)
+		comp_enc->setViewport(mtl.Viewport{0, 0, f64(w), f64(h), 0, 1})
+		comp_enc->setRenderPipelineState(mtl_context.composite_pipeline)
+		comp_enc->setFragmentTexture(mtl_context.hdr_color_texture, 0)
+		comp_enc->setFragmentTexture(mtl_context.bloom_mips[0], 1)
+
+		cu := MetalBloomUniforms {
+			bloom_intensity = 0.45,
+			exposure        = 1.1,
+		}
+		comp_enc->setFragmentBytes(&cu, size_of(MetalBloomUniforms), 11)
+		comp_enc->drawPrimitives(.Triangle, 0, 3)
+		comp_enc->endEncoding()
+	}
 
 	mtl_context.command_buffer->presentDrawable(mtl_context.metal_drawable)
 	mtl_context.command_buffer->commit()
 	mtl_context.command_buffer->waitUntilCompleted()
-
-	mtl_context.render_pass_desc->release()
 	mtl_context.command_buffer = nil
 
 	poll_events()

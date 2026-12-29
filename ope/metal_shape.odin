@@ -67,6 +67,7 @@ mtl_set_uniforms :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) -> bool {
 	model_mat := get_model(position, rotation, angle, scale)
 
@@ -121,6 +122,7 @@ mtl_set_uniforms :: proc(
 		point_lights        = ope_context.point_lights,
 		num_of_point_lights = ope_context.num_of_point_lights,
 		point_far_plane     = POINT_SHADOW_FAR,
+		emissive            = emissive,
 	}
 
 	mtl_context.render_command_encoder->setFragmentBytes(
@@ -145,8 +147,20 @@ metal_draw_triangle :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	mtl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	mtl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	mtl_context.render_command_encoder->setVertexBuffer(triangle.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawPrimitives(.Triangle, 0, 3)
@@ -163,8 +177,20 @@ metal_draw_quad :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	mtl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	mtl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	mtl_context.render_command_encoder->setVertexBuffer(quad.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(
@@ -187,8 +213,20 @@ metal_draw_cube :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	mtl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	mtl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	mtl_context.render_command_encoder->setVertexBuffer(cube.vertex_buffer, 0, 0)
 	mtl_context.render_command_encoder->drawIndexedPrimitives(

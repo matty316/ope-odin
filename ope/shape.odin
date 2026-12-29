@@ -215,6 +215,10 @@ draw_shape :: proc(
 		}
 	case .Metal:
 		when ODIN_OS == .Darwin {
+			if (mtl_context.rendering_shadow || mtl_context.rendering_point_shadow) &&
+			   emissive > 0.0 {
+				return
+			}
 			switch s in shape {
 			case Triangle:
 				triangle: MetalTriangle = s.(MetalTriangle)
@@ -229,6 +233,7 @@ draw_shape :: proc(
 					color,
 					tiling,
 					shininess,
+					emissive,
 				)
 			case Quad:
 				quad: MetalQuad = s.(MetalQuad)
@@ -243,6 +248,7 @@ draw_shape :: proc(
 					color,
 					tiling,
 					shininess,
+					emissive,
 				)
 			case Cube:
 				cube: MetalCube = s.(MetalCube)
@@ -257,6 +263,7 @@ draw_shape :: proc(
 					color,
 					tiling,
 					shininess,
+					emissive,
 				)
 			}
 		}

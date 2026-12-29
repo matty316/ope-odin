@@ -41,6 +41,14 @@ struct FragmentUniforms {
   PointLight pointLights[MAX_POINT_LIGHTS];
   int numOfPointLights;
   float pointFarPlane;
+  float emissive;
+};
+
+struct BloomUniforms {
+  float filterRadius;
+  float bloomIntensity;
+  float exposure;
+  int isFirstDownsample;
 };
 
 struct VertexIn {
@@ -55,6 +63,11 @@ struct vertex_out {
     float3 normal;
     float2 uv;
     float4 fragPosLightSpace;
+};
+
+struct FragmentOut {
+    float4 color       [[color(0)]];
+    float4 brightColor [[color(1)]];
 };
 
 float dirShadow(float4 fragPosLightSpace,
@@ -104,50 +117,63 @@ vertex_out vertex vertex_main(VertexIn in [[stage_in]],
     return out;
 }
 
-float4 fragment fragment_main(vertex_out in [[stage_in]],
-                              texture2d<float> diffuseTexture [[texture(0)]],
-                              texture2d<float> specularTexture [[texture(1)]],
-                              depth2d<float> shadowMap [[texture(2)]],
-                              array<depthcube<float>, MAX_POINT_LIGHTS> pointShadowMaps [[texture(3)]],
-                              sampler shadowSampler [[sampler(1)]],
-                              constant FragmentUniforms& uniforms [[buffer(11)]]) {
-  constexpr sampler textureSampler (mag_filter::linear,
-                                    min_filter::linear,
-                                    address::repeat);
-  const float3 diffuseSample = float3(diffuseTexture.sample(textureSampler, in.uv * uniforms.tiling));
-  const float3 specularSample = float3(specularTexture.sample(textureSampler, in.uv * uniforms.tiling));
+FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
+                                   texture2d<float> diffuseTexture [[texture(0)]],
+                                   texture2d<float> specularTexture [[texture(1)]],
+                                   depth2d<float> shadowMap [[texture(2)]],
+                                   array<depthcube<float>, MAX_POINT_LIGHTS> pointShadowMaps [[texture(3)]],
+                                   sampler shadowSampler [[sampler(1)]],
+                                   constant FragmentUniforms& uniforms [[buffer(11)]]) {
+  FragmentOut out;
+  float3 result;
 
-  float3 norm = normalize(in.normal);
-  float3 viewDir = normalize(uniforms.viewPos - in.fragPos);
+  if (uniforms.emissive > 0.0) {
+    result = float3(uniforms.color.rgb) * uniforms.emissive;
+  } else {
+    constexpr sampler textureSampler (mag_filter::linear,
+                                      min_filter::linear,
+                                      address::repeat);
+    const float3 diffuseSample = float3(diffuseTexture.sample(textureSampler, in.uv * uniforms.tiling));
+    const float3 specularSample = float3(specularTexture.sample(textureSampler, in.uv * uniforms.tiling));
 
-  float3 result = calcDirLight(
-    uniforms.dirLight,
-    norm,
-    viewDir,
-    uniforms.shininess,
-    diffuseSample,
-    specularSample,
-    in.fragPosLightSpace,
-    shadowMap,
-    shadowSampler
-  );
+    float3 norm = normalize(in.normal);
+    float3 viewDir = normalize(float3(uniforms.viewPos) - in.fragPos);
 
-  int count = min(uniforms.numOfPointLights, MAX_POINT_LIGHTS);
-  for (int i = 0; i < count; i++) {
-    result += calcPointLight(
-      uniforms.pointLights[i],
+    result = calcDirLight(
+      uniforms.dirLight,
       norm,
-      in.fragPos,
       viewDir,
       uniforms.shininess,
       diffuseSample,
       specularSample,
-      uniforms.pointFarPlane,
-      pointShadowMaps[i]
+      in.fragPosLightSpace,
+      shadowMap,
+      shadowSampler
     );
+
+    int count = min(uniforms.numOfPointLights, MAX_POINT_LIGHTS);
+    for (int i = 0; i < count; i++) {
+      result += calcPointLight(
+        uniforms.pointLights[i],
+        norm,
+        in.fragPos,
+        viewDir,
+        uniforms.shininess,
+        diffuseSample,
+        specularSample,
+        uniforms.pointFarPlane,
+        pointShadowMaps[i]
+      );
+    }
+
+    result *= float3(uniforms.color.rgb);
   }
 
-  return float4(result, 1.0) * uniforms.color;
+  out.color = float4(result, uniforms.color.a);
+  float3 clamped = min(result, float3(10.0, 10.0, 10.0));
+  float brightness = dot(clamped, float3(0.2126, 0.7152, 0.0722));
+  out.brightColor = (brightness > 1.0) ? float4(clamped, 1.0) : float4(0.0, 0.0, 0.0, 1.0);
+  return out;
 }
 
 float dirShadow(float4 fragPosLightSpace,
@@ -191,7 +217,6 @@ float pointShadow(float3 fragPos,
   float bias = 0.05;
   return (currentDepth - bias > closestDepth) ? 1.0 : 0.0;
 }
-
 
 float3 calcDirLight(DirLight light,
                     float3 normal,
@@ -293,7 +318,7 @@ vertex SkyboxVertexOut skybox_vertex(
     return out;
 }
 
-fragment float4 skybox_fragment(
+fragment FragmentOut skybox_fragment(
     SkyboxVertexOut in [[stage_in]],
     texturecube<float> skybox [[texture(0)]]) {
     constexpr sampler skybox_sampler(
@@ -302,5 +327,106 @@ fragment float4 skybox_fragment(
             filter::linear
         );
     float3 dir = float3(in.tex_coord.x, in.tex_coord.y, -in.tex_coord.z);
-    return skybox.sample(skybox_sampler, dir);
+    FragmentOut out;
+    out.color = skybox.sample(skybox_sampler, dir);
+    out.brightColor = float4(0.0, 0.0, 0.0, 1.0);
+    return out;
+}
+
+// --- Bloom Pyramid & Composite Shaders ---
+struct FullscreenOut {
+    float4 position [[position]];
+    float2 uv;
+};
+
+vertex FullscreenOut bloom_vertex(uint id [[vertex_id]]) {
+    FullscreenOut out;
+    out.uv = float2((id << 1) & 2, id & 2);
+    out.position = float4(out.uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return out;
+}
+
+float3 karisAverage(float3 c) {
+    float luma = dot(c, float3(0.2126, 0.7152, 0.0722)) * 0.25;
+    return c / (1.0 + luma);
+}
+
+fragment float4 bloom_downsample(FullscreenOut in [[stage_in]],
+                                 texture2d<float> tex0 [[texture(0)]],
+                                 constant BloomUniforms& uniforms [[buffer(11)]]) {
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 ts = 1.0 / float2(tex0.get_width(), tex0.get_height());
+    float2 uv = in.uv;
+
+    float3 a = tex0.sample(linearSampler, uv + ts * float2(-2,  2)).rgb;
+    float3 b = tex0.sample(linearSampler, uv + ts * float2( 0,  2)).rgb;
+    float3 c = tex0.sample(linearSampler, uv + ts * float2( 2,  2)).rgb;
+    float3 d = tex0.sample(linearSampler, uv + ts * float2(-2,  0)).rgb;
+    float3 e = tex0.sample(linearSampler, uv).rgb;
+    float3 f = tex0.sample(linearSampler, uv + ts * float2( 2,  0)).rgb;
+    float3 g = tex0.sample(linearSampler, uv + ts * float2(-2, -2)).rgb;
+    float3 h = tex0.sample(linearSampler, uv + ts * float2( 0, -2)).rgb;
+    float3 i = tex0.sample(linearSampler, uv + ts * float2( 2, -2)).rgb;
+
+    float3 j = tex0.sample(linearSampler, uv + ts * float2(-1,  1)).rgb;
+    float3 k = tex0.sample(linearSampler, uv + ts * float2( 1,  1)).rgb;
+    float3 l = tex0.sample(linearSampler, uv + ts * float2(-1, -1)).rgb;
+    float3 m = tex0.sample(linearSampler, uv + ts * float2( 1, -1)).rgb;
+
+    float3 g0 = (a + b + d + e) * 0.25;
+    float3 g1 = (b + c + e + f) * 0.25;
+    float3 g2 = (d + e + g + h) * 0.25;
+    float3 g3 = (e + f + h + i) * 0.25;
+    float3 g4 = (j + k + l + m) * 0.25;
+
+    float3 downsample;
+    if (uniforms.isFirstDownsample != 0) {
+        downsample = karisAverage(g0) * 0.125 +
+                     karisAverage(g1) * 0.125 +
+                     karisAverage(g2) * 0.125 +
+                     karisAverage(g3) * 0.125 +
+                     karisAverage(g4) * 0.5;
+    } else {
+        downsample = (g0 + g1 + g2 + g3) * 0.125 + g4 * 0.5;
+    }
+
+    return float4(max(downsample, 0.0001), 1.0);
+}
+
+fragment float4 bloom_upsample(FullscreenOut in [[stage_in]],
+                               texture2d<float> tex0 [[texture(0)]],
+                               constant BloomUniforms& uniforms [[buffer(11)]]) {
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 r = (1.0 / float2(tex0.get_width(), tex0.get_height())) * uniforms.filterRadius;
+    float2 uv = in.uv;
+
+    float3 a = tex0.sample(linearSampler, uv + float2(-r.x,  r.y)).rgb;
+    float3 b = tex0.sample(linearSampler, uv + float2( 0.0,  r.y)).rgb;
+    float3 c = tex0.sample(linearSampler, uv + float2( r.x,  r.y)).rgb;
+    float3 d = tex0.sample(linearSampler, uv + float2(-r.x,  0.0)).rgb;
+    float3 e = tex0.sample(linearSampler, uv).rgb;
+    float3 f = tex0.sample(linearSampler, uv + float2( r.x,  0.0)).rgb;
+    float3 g = tex0.sample(linearSampler, uv + float2(-r.x, -r.y)).rgb;
+    float3 h = tex0.sample(linearSampler, uv + float2( 0.0, -r.y)).rgb;
+    float3 i = tex0.sample(linearSampler, uv + float2( r.x, -r.y)).rgb;
+
+    float3 upsample = e * 4.0;
+    upsample += (b + d + f + h) * 2.0;
+    upsample += (a + c + g + i);
+    upsample *= (1.0 / 16.0);
+
+    return float4(upsample, 1.0);
+}
+
+fragment float4 bloom_composite(FullscreenOut in [[stage_in]],
+                                texture2d<float> hdrTex [[texture(0)]],
+                                texture2d<float> bloomTex [[texture(1)]],
+                                constant BloomUniforms& uniforms [[buffer(11)]]) {
+    constexpr sampler linearSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float3 hdrColor   = hdrTex.sample(linearSampler, in.uv).rgb;
+    float3 bloomColor = bloomTex.sample(linearSampler, in.uv).rgb;
+
+    hdrColor += bloomColor * uniforms.bloomIntensity;
+    float3 mapped = float3(1.0, 1.0, 1.0) - exp(-hdrColor * uniforms.exposure);
+    return float4(mapped, 1.0);
 }
