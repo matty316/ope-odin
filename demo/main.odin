@@ -12,6 +12,8 @@ mesh: ope.Shape
 
 HEIGHT :: 6
 lightPos: [3]f32 = {0, HEIGHT - 1, 0}
+NUM_LIGHTS_PER_ROW :: 4
+DISTANCE_BETWEEN_LIGHTS :: 20
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
@@ -30,10 +32,13 @@ main :: proc() {
 	font := ope.load_font("../fonts/JetBrainsMonoNLNerdFont-Medium.ttf")
 
 	// ope.add_dir_light()
-	for i in 0 ..< 16 {
-		l := lightPos
-		l.x += f32(i * 5)
-		ope.add_point_light(l)
+	for i in 0 ..< NUM_LIGHTS_PER_ROW {
+		for j in 0 ..< NUM_LIGHTS_PER_ROW {
+			l := lightPos
+			l.x += f32(i * DISTANCE_BETWEEN_LIGHTS)
+			l.z += f32(j * DISTANCE_BETWEEN_LIGHTS)
+			ope.add_point_light(l)
+		}
 	}
 
 	ope.create_skybox(
@@ -62,10 +67,13 @@ main :: proc() {
 
 		ope.begin_drawing()
 		render_scene()
-		for i in 0 ..< 16 {
-			l := lightPos
-			l.x += f32(i * 5)
-			ope.draw_shape(&mesh, l, scale = 0.1, emissive = 1000.0)
+		for i in 0 ..< NUM_LIGHTS_PER_ROW {
+			for j in 0 ..< NUM_LIGHTS_PER_ROW {
+				l := lightPos
+				l.x += f32(i * DISTANCE_BETWEEN_LIGHTS)
+				l.z += f32(j * DISTANCE_BETWEEN_LIGHTS)
+				ope.draw_shape(&mesh, l, scale = 0.1, emissive = 1000.0)
+			}
 		}
 		ope.draw_skybox()
 
