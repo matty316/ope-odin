@@ -20,8 +20,7 @@ Camera :: struct {
 	up:                [3]f32,
 	right:             [3]f32,
 	world_up:          [3]f32,
-	yaw:               f32,
-	pitch:             f32,
+	orientation:       quaternion128,
 	speed:             f32,
 	mouse_sensitivity: f32,
 }
@@ -30,8 +29,7 @@ camera :: proc(position: [3]f32 = {0, 0, 3}, up: [3]f32 = {0, 1, 0}) -> Camera {
 	c := Camera {
 		position          = position,
 		up                = up,
-		yaw               = -90,
-		pitch             = 0,
+		orientation       = linalg.QUATERNIONF32_IDENTITY,
 		world_up          = up,
 		speed             = 5,
 		mouse_sensitivity = 0.1,
@@ -42,13 +40,11 @@ camera :: proc(position: [3]f32 = {0, 0, 3}, up: [3]f32 = {0, 1, 0}) -> Camera {
 }
 
 update_camera_vecs :: proc(c: ^Camera) {
-	front: [3]f32
-	front.x = math.cos_f32(linalg.to_radians(c.yaw)) * math.cos_f32(linalg.to_radians(c.pitch))
-	front.y = math.sin_f32(linalg.to_radians(c.pitch))
-	front.z = math.sin_f32(linalg.to_radians(c.yaw)) * math.cos_f32(linalg.to_radians(c.pitch))
-	c.front = linalg.normalize(front)
-	c.right = linalg.normalize(linalg.cross(c.front, c.world_up))
-	c.up = linalg.normalize(linalg.cross(c.right, c.front))
+	c.orientation = linalg.normalize(c.orientation)
+
+	c.front = linalg.quaternion_mul_vector3(c.orientation, [3]f32{0, 0, -1})
+	c.right = linalg.quaternion_mul_vector3(c.orientation, [3]f32{1, 0, 0})
+	c.up = linalg.quaternion_mul_vector3(c.orientation, [3]f32{0, 1, 0})
 }
 
 get_view :: proc(c: ^Camera) -> matrix[4, 4]f32 {
@@ -72,14 +68,16 @@ process_keyboard :: proc(c: ^Camera, movement: Movement, deltaTime: f32) {
 }
 
 process_mouse :: proc(c: ^Camera, dx: f32, dy: f32) {
-	xoffset := dx * c.mouse_sensitivity
-	yoffset := dy * c.mouse_sensitivity
-	c.yaw += xoffset
-	c.pitch -= yoffset
+	yaw_rad := linalg.to_radians(-dx * c.mouse_sensitivity)
+	pitch_rad := linalg.to_radians(-dy * c.mouse_sensitivity)
 
-	if c.pitch > 89 {c.pitch = 89}
-	if c.pitch < -89 {c.pitch = -89}
+	// Yaw around world_up (pre-multiply) to prevent unintended camera roll
+	q_yaw := linalg.quaternion_angle_axis_f32(yaw_rad, c.world_up)
 
+	// Pitch around local right axis (post-multiply)
+	q_pitch := linalg.quaternion_angle_axis_f32(pitch_rad, [3]f32{1, 0, 0})
+
+	c.orientation = q_yaw * c.orientation * q_pitch
 	update_camera_vecs(c)
 }
 
@@ -109,9 +107,11 @@ get_model :: proc(
 	angle: f32,
 	scale: [3]f32,
 ) -> matrix[4, 4]f32 {
+	quat := linalg.quaternion_angle_axis_f32(angle, linalg.normalize0(rotation))
+
 	model_mat := linalg.MATRIX4F32_IDENTITY
 	model_mat *= linalg.matrix4_translate_f32(position)
-	model_mat *= linalg.matrix4_rotate_f32(angle, rotation)
+	model_mat *= linalg.matrix4_from_quaternion_f32(quat)
 	model_mat *= linalg.matrix4_scale_f32(scale)
 
 	return model_mat
