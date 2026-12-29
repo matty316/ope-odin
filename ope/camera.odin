@@ -5,6 +5,7 @@ import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 PLAYER_HEIGHT :: 2
+MAX_PITCH_RAD :: linalg.RAD_PER_DEG * 89.0
 
 Movement_Direction :: enum {
 	Forward,
@@ -48,7 +49,9 @@ update_camera_vecs :: proc(c: ^Camera) {
 }
 
 get_view :: proc(c: ^Camera) -> matrix[4, 4]f32 {
-	return linalg.matrix4_look_at_f32(c.position, c.position + c.front, c.up)
+	rot := linalg.matrix4_from_quaternion_f32(conj(c.orientation))
+	trans := linalg.matrix4_translate_f32(-c.position)
+	return rot * trans
 }
 
 process_keyboard :: proc(c: ^Camera, movement: Movement, deltaTime: f32) {
@@ -71,11 +74,15 @@ process_mouse :: proc(c: ^Camera, dx: f32, dy: f32) {
 	yaw_rad := linalg.to_radians(-dx * c.mouse_sensitivity)
 	pitch_rad := linalg.to_radians(-dy * c.mouse_sensitivity)
 
-	// Yaw around world_up (pre-multiply) to prevent unintended camera roll
-	q_yaw := linalg.quaternion_angle_axis_f32(yaw_rad, c.world_up)
+	// Measure current pitch from front.y (clamped to [-1, 1] to guard against float drift)
+	current_pitch := math.asin(clamp(c.front.y, -1.0, 1.0))
 
-	// Pitch around local right axis (post-multiply)
-	q_pitch := linalg.quaternion_angle_axis_f32(pitch_rad, [3]f32{1, 0, 0})
+	// Clamp the new pitch angle and compute the allowed delta
+	target_pitch := clamp(current_pitch + pitch_rad, -MAX_PITCH_RAD, MAX_PITCH_RAD)
+	clamped_pitch := target_pitch - current_pitch
+
+	q_yaw := linalg.quaternion_angle_axis_f32(yaw_rad, c.world_up)
+	q_pitch := linalg.quaternion_angle_axis_f32(clamped_pitch, [3]f32{1, 0, 0})
 
 	c.orientation = q_yaw * c.orientation * q_pitch
 	update_camera_vecs(c)
