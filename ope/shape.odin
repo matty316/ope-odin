@@ -346,7 +346,13 @@ draw_shape :: proc(
 	}
 }
 
-draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, tiling: f32 = 32) {
+draw_floor :: proc(
+	diffuse: Texture = ope_context.white_texture,
+	specular: Texture = ope_context.black_texture,
+	color: Color = WHITE,
+	scale: [3]f32 = 100,
+	tiling: f32 = 32,
+) {
 	draw_shape(
 		&ope_context.floor,
 		position = {0, -0.5, 0},
@@ -356,20 +362,87 @@ draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, til
 		diffuse = diffuse,
 		specular = specular,
 		tiling = tiling,
+		color = color,
 		emissive = 0,
 	)
 }
 
-draw_ceiling :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, tiling: f32 = 32) {
+draw_ceiling :: proc(
+	diffuse: Texture = ope_context.white_texture,
+	specular: Texture = ope_context.black_texture,
+	color: Color = WHITE,
+	height: f32 = 10,
+	scale: [3]f32 = 100,
+	tiling: f32 = 32,
+) {
 	draw_shape(
 		&ope_context.floor,
-		position = {0, 10, 0},
+		position = {0, height, 0},
 		rotation = {1, 0, 0},
 		angle = 90,
 		scale = scale,
 		diffuse = diffuse,
 		specular = specular,
 		tiling = tiling,
+		color = color,
+		emissive = 0,
+	)
+}
+
+draw_walls :: proc(
+	diffuse: Texture = ope_context.white_texture,
+	specular: Texture = ope_context.black_texture,
+	color: Color = WHITE,
+	scale: [3]f32 = 100,
+	tiling: f32 = 32,
+	distance: f32 = 30,
+) {
+	draw_shape(
+		&ope_context.floor,
+		position = {0, 0, -distance},
+		rotation = {1, 1, 1},
+		angle = 0,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+		color = color,
+		emissive = 0,
+	)
+	draw_shape(
+		&ope_context.floor,
+		position = {0, 0, distance},
+		rotation = {1, 0, 0},
+		angle = 180,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+		color = color,
+		emissive = 0,
+	)
+	draw_shape(
+		&ope_context.floor,
+		position = {distance, 0, 0},
+		rotation = {0, 1, 0},
+		angle = -90,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+		color = color,
+		emissive = 0,
+	)
+	draw_shape(
+		&ope_context.floor,
+		position = {-distance, 0, 0},
+		rotation = {0, 1, 0},
+		angle = 90,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+		color = color,
 		emissive = 0,
 	)
 }

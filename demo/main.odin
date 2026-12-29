@@ -9,7 +9,13 @@ floor_diff: ope.Texture
 floor_spec: ope.Texture
 mesh: ope.Shape
 
-LIGHT_POS: [3]f32 : {0, 8, 0}
+HEIGHT :: 7
+LIGHT_POS: [][3]f32 : {
+	{0, HEIGHT - 1, 0},
+	{25, HEIGHT - 1, 0},
+	{5, HEIGHT - 1, 25},
+	{-25, HEIGHT - 1, 5},
+}
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
@@ -25,8 +31,9 @@ main :: proc() {
 	mesh = ope.create_mesh(vertices[:], indices[:])
 
 	// ope.add_dir_light()
-	ope.add_point_light(LIGHT_POS)
-	lightCube := ope.create_cube()
+	for lightPos in LIGHT_POS {
+		ope.add_point_light(lightPos)
+	}
 
 	ope.create_skybox(
 		{
@@ -41,9 +48,7 @@ main :: proc() {
 
 	for !ope.window_should_close() {
 		ope.begin_render_shadow()
-
 		render_scene()
-
 		ope.end_render_shadow()
 
 		for i in 0 ..< ope.num_of_point_lights() {
@@ -55,18 +60,15 @@ main :: proc() {
 		}
 
 		ope.begin_drawing()
-
 		render_scene()
-
-		ope.draw_shape(&lightCube, LIGHT_POS, scale = 0.25, emissive = 1000.0)
-
+		for lightPos in LIGHT_POS {
+			ope.draw_shape(&mesh, lightPos, scale = 0.1, emissive = 1000.0)
+		}
 		ope.draw_skybox()
-
 		ope.end_drawing()
 	}
 
 	ope.destroy_shape(&mesh)
-	ope.destroy_shape(&lightCube)
 	ope.destroy_shape(&shape)
 	ope.destroy_texture(&diffuse)
 	ope.destroy_texture(&specular)
@@ -85,7 +87,7 @@ render_scene :: proc() {
 		specular = specular,
 	)
 	ope.draw_shape(&mesh, position = {5, 1, -3}, scale = 1, color = ope.RED)
-
-	ope.draw_ceiling(floor_diff, floor_spec)
+	ope.draw_ceiling(floor_diff, floor_spec, height = HEIGHT)
+	ope.draw_walls(floor_diff, floor_spec)
 	ope.draw_floor(floor_diff, floor_spec)
 }
