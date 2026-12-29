@@ -83,6 +83,7 @@ mtl_set_uniforms :: proc(
 	scale: [3]f32,
 	diffuse: MetalTexture,
 	specular: MetalTexture,
+	normal: MetalTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -152,6 +153,7 @@ mtl_set_uniforms :: proc(
 
 	mtl_context.render_command_encoder->setFragmentTexture(diffuse.texture, 0)
 	mtl_context.render_command_encoder->setFragmentTexture(specular.texture, 1)
+	mtl_context.render_command_encoder->setFragmentTexture(normal.texture, 7)
 	return false
 }
 
@@ -163,6 +165,7 @@ metal_draw_triangle :: proc(
 	scale: [3]f32,
 	diffuse: MetalTexture,
 	specular: MetalTexture,
+	normal: MetalTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -175,6 +178,7 @@ metal_draw_triangle :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -193,6 +197,7 @@ metal_draw_quad :: proc(
 	scale: [3]f32,
 	diffuse: MetalTexture,
 	specular: MetalTexture,
+	normal: MetalTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -205,6 +210,7 @@ metal_draw_quad :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -229,6 +235,7 @@ metal_draw_cube :: proc(
 	scale: [3]f32,
 	diffuse: MetalTexture,
 	specular: MetalTexture,
+	normal: MetalTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -241,6 +248,7 @@ metal_draw_cube :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -265,6 +273,7 @@ metal_draw_mesh :: proc(
 	scale: [3]f32,
 	diffuse: MetalTexture,
 	specular: MetalTexture,
+	normal: MetalTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -277,6 +286,7 @@ metal_draw_mesh :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
