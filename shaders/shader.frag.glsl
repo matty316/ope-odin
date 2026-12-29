@@ -87,7 +87,8 @@ vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir, vec3 diffTexture, v
 vec3 calcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir, vec3 diffTexture, vec3 specTexture, int index) {
   vec3 lightDir = normalize(light.position - fragPos);
   // diffuse shading
-  float diff = max(dot(normal, lightDir), 0.0);
+  float wrap = 0.35;
+  float diff = clamp((dot(normal, lightDir) + wrap) / (1.0 + wrap), 0.0, 1.0);
   // specular shading
   vec3 halfwayDir = normalize(lightDir + viewDir);
   float spec = pow(max(dot(normal, halfwayDir), 0.0), shininess);

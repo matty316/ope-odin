@@ -144,7 +144,8 @@ float3 calcDirLight(DirLight light, float3 normal, float3 viewDir, float3 diffTe
 
 float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 viewDir, float3 diffTexture, float3 specTexture, int index) {
     float3 lightDir = normalize(light.position - fragPos);
-    float diff = max(dot(normal, lightDir), 0.0);
+    float wrap = 0.35;
+    float diff = saturate((dot(normal, lightDir) + wrap) / (1.0 + wrap));
     float3 halfwayDir = normalize(lightDir + viewDir);
     float spec = pow(max(dot(normal, halfwayDir), 0.0), pc.shininess);
 
