@@ -1,6 +1,7 @@
 package demo
 
 import "../ope"
+import "vendor:libc"
 
 shape: ope.Shape
 diffuse: ope.Texture
@@ -10,17 +11,12 @@ floor_spec: ope.Texture
 floor_norm: ope.Texture
 mesh: ope.Shape
 
-HEIGHT :: 7
-LIGHT_POS: [][3]f32 : {
-	{0, HEIGHT - 1, 0},
-	{25, HEIGHT - 1, 0},
-	{5, HEIGHT - 1, 25},
-	{-25, HEIGHT - 1, 5},
-}
+HEIGHT :: 6
+lightPos: [3]f32 = {0, HEIGHT - 1, 0}
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .Metal) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .OpenGL3) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
@@ -33,8 +29,10 @@ main :: proc() {
 	mesh = ope.create_mesh(vertices[:], indices[:])
 
 	// ope.add_dir_light()
-	for lightPos in LIGHT_POS {
-		ope.add_point_light(lightPos)
+	for i in 0 ..< 16 {
+		l := lightPos
+		l.x *= f32(i + 5)
+		ope.add_point_light(l)
 	}
 
 	ope.create_skybox(
@@ -63,8 +61,10 @@ main :: proc() {
 
 		ope.begin_drawing()
 		render_scene()
-		for lightPos in LIGHT_POS {
-			ope.draw_shape(&mesh, lightPos, scale = 0.1, emissive = 1000.0)
+		for i in 0 ..< 16 {
+			l := lightPos
+			l.x += f32(i * 5)
+			ope.draw_shape(&mesh, l, scale = 0.1, emissive = 1000.0)
 		}
 		ope.draw_skybox()
 		ope.end_drawing()
@@ -89,7 +89,7 @@ render_scene :: proc() {
 		specular = specular,
 	)
 	ope.draw_shape(&mesh, position = {5, 1, -3}, scale = 1, color = ope.RED)
-	ope.draw_ceiling(floor_diff, floor_spec, floor_norm, height = HEIGHT)
-	ope.draw_walls(floor_diff, floor_spec, floor_norm)
+	// ope.draw_ceiling(floor_diff, floor_spec, floor_norm, height = HEIGHT)
+	// ope.draw_walls(floor_diff, floor_spec, floor_norm)
 	ope.draw_floor(floor_diff, floor_spec, floor_norm)
 }

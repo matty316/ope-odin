@@ -1,6 +1,6 @@
 #version 330 core
 
-#define MAX_POINT_LIGHTS 4
+#define MAX_POINT_LIGHTS 16
 
 struct DirLight {
   vec3 direction;
@@ -137,6 +137,30 @@ float samplePointShadowMap(int index, vec3 dir) {
     case 2:
     return texture(pointShadowMaps[2], dir).r;
     case 3:
+    return texture(pointShadowMaps[3], dir).r;
+    case 4:
+    return texture(pointShadowMaps[3], dir).r;
+    case 5:
+    return texture(pointShadowMaps[3], dir).r;
+    case 6:
+    return texture(pointShadowMaps[3], dir).r;
+    case 7:
+    return texture(pointShadowMaps[3], dir).r;
+    case 8:
+    return texture(pointShadowMaps[3], dir).r;
+    case 9:
+    return texture(pointShadowMaps[3], dir).r;
+    case 10:
+    return texture(pointShadowMaps[3], dir).r;
+    case 11:
+    return texture(pointShadowMaps[3], dir).r;
+    case 12:
+    return texture(pointShadowMaps[3], dir).r;
+    case 13:
+    return texture(pointShadowMaps[3], dir).r;
+    case 14:
+    return texture(pointShadowMaps[3], dir).r;
+    case 15:
     return texture(pointShadowMaps[3], dir).r;
   }
   return 1.0;

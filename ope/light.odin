@@ -1,6 +1,6 @@
 package ope
 
-MAX_POINT_LIGHTS :: 4
+MAX_POINT_LIGHTS :: 16
 
 DirLight :: struct {
 	direction: [3]f32,
