@@ -1,6 +1,7 @@
 #version 330 core
 
 #define MAX_POINT_LIGHTS 16
+#define MAX_POINT_SHADOWS 4
 
 struct DirLight {
   vec3 direction;
@@ -29,7 +30,7 @@ uniform sampler2D diffuseSampler;
 uniform sampler2D specularSampler;
 uniform sampler2D normalSampler;
 uniform sampler2D shadowMap;
-uniform samplerCube pointShadowMaps[MAX_POINT_LIGHTS];
+uniform samplerCube pointShadowMaps[MAX_POINT_SHADOWS];
 uniform float point_far_plane;
 
 uniform vec3 view_pos;
@@ -138,30 +139,6 @@ float samplePointShadowMap(int index, vec3 dir) {
     return texture(pointShadowMaps[2], dir).r;
     case 3:
     return texture(pointShadowMaps[3], dir).r;
-    case 4:
-    return texture(pointShadowMaps[3], dir).r;
-    case 5:
-    return texture(pointShadowMaps[3], dir).r;
-    case 6:
-    return texture(pointShadowMaps[3], dir).r;
-    case 7:
-    return texture(pointShadowMaps[3], dir).r;
-    case 8:
-    return texture(pointShadowMaps[3], dir).r;
-    case 9:
-    return texture(pointShadowMaps[3], dir).r;
-    case 10:
-    return texture(pointShadowMaps[3], dir).r;
-    case 11:
-    return texture(pointShadowMaps[3], dir).r;
-    case 12:
-    return texture(pointShadowMaps[3], dir).r;
-    case 13:
-    return texture(pointShadowMaps[3], dir).r;
-    case 14:
-    return texture(pointShadowMaps[3], dir).r;
-    case 15:
-    return texture(pointShadowMaps[3], dir).r;
   }
   return 1.0;
 }
@@ -175,6 +152,9 @@ const vec3 gridSamplingDisk[20] = vec3[](
   );
 
 float pointShadow(vec3 fragPos, vec3 normal, PointLight light, int index) {
+  if (index >= MAX_POINT_SHADOWS)
+    return 0.0;
+
   vec3 lightDir = normalize(light.position - fragPos);
   float cosTheta = clamp(dot(normal, lightDir), 0.0, 1.0);
 

@@ -1,4 +1,5 @@
-#define MAX_POINT_LIGHTS 4
+#define MAX_POINT_LIGHTS 16
+#define MAX_SHADOW_MAPS 4
 
 struct DirLight {
     float3 direction; float _pad0;
@@ -43,7 +44,7 @@ ConstantBuffer<SceneUBO> scene;
 Sampler2D shadowMap;
 
 [[vk::binding(2, 0)]]
-SamplerCube pointShadowMaps[MAX_POINT_LIGHTS];
+SamplerCube pointShadowMaps[MAX_SHADOW_MAPS];
 
 [[vk::binding(0, 1)]]
 Sampler2D diffuseSampler;
@@ -118,6 +119,7 @@ float samplePointShadowMap(int index, float3 dir) {
     return 1.0;
 }
 
+
 static const float3 gridSamplingDisk[20] = {
     float3( 1,  1,  1), float3( 1, -1,  1), float3(-1, -1,  1), float3(-1,  1,  1),
     float3( 1,  1, -1), float3( 1, -1, -1), float3(-1, -1, -1), float3(-1,  1, -1),
@@ -127,6 +129,9 @@ static const float3 gridSamplingDisk[20] = {
 };
 
 float pointShadow(float3 fragPos, float3 normal, PointLight light, int index) {
+  if (index >= MAX_SHADOW_MAPS)
+      return 0.0;
+
     float3 lightDir = normalize(light.position - fragPos);
     float cosTheta = saturate(dot(normal, lightDir));
 

@@ -4,6 +4,7 @@ SHADOW_WIDTH :: 4096
 SHADOW_HEIGHT :: 4096
 
 POINT_SHADOW_FAR :: 25.0
+MAX_POINT_SHADOWS :: 4
 
 begin_render_shadow :: proc() {
 	switch ope_context.backend {

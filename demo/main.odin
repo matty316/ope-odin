@@ -1,7 +1,6 @@
 package demo
 
 import "../ope"
-import "vendor:libc"
 
 shape: ope.Shape
 diffuse: ope.Texture
@@ -16,7 +15,7 @@ lightPos: [3]f32 = {0, HEIGHT - 1, 0}
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .OpenGL3) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .OpenGL) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
@@ -31,7 +30,7 @@ main :: proc() {
 	// ope.add_dir_light()
 	for i in 0 ..< 16 {
 		l := lightPos
-		l.x *= f32(i + 5)
+		l.x += f32(i * 5)
 		ope.add_point_light(l)
 	}
 
