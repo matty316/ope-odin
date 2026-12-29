@@ -184,7 +184,8 @@ FragOutput fragMain(VSOutput input) {
     }
 
     output.color = float4(result, pc.color.a);
-    float brightness = dot(result, float3(0.2126, 0.7152, 0.0722));
-    output.brightColor = (brightness > 1.0) ? float4(result, 1.0) : float4(0.0, 0.0, 0.0, 1.0);
+    float3 clamped = min(result, float3(10.0, 10.0, 10.0));
+    float brightness = dot(clamped, float3(0.2126, 0.7152, 0.0722));
+    output.brightColor = (brightness > 1.0) ? float4(clamped, 1.0) : float4(0.0, 0.0, 0.0, 1.0);
     return output;
 }

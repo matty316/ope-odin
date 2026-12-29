@@ -21,6 +21,18 @@ OpenGLContext :: struct {
 	point_shadow_program:   u32,
 	point_depth_maps:       [MAX_POINT_LIGHTS]OpenGLTexture,
 	rendering_point_shadow: bool,
+	hdr_fbo:                u32,
+	hdr_color_tex:          u32,
+	hdr_bright_tex:         u32,
+	hdr_depth_rbo:          u32,
+	hdr_width:              i32,
+	hdr_height:             i32,
+	bloom_mip_fbo:          [4]u32,
+	bloom_mip_tex:          [4]u32,
+	downsample_program:     u32,
+	upsample_program:       u32,
+	composite_program:      u32,
+	fullscreen_vao:         u32,
 }
 
 gl_context: OpenGLContext
@@ -54,11 +66,19 @@ init_opengl :: proc() -> bool {
 		os.exit(1)
 	}
 
+	gl.BindFragDataLocation(gl_context.shader_program, 0, "FragColor")
+	gl.BindFragDataLocation(gl_context.shader_program, 1, "BrightColor")
+	gl.LinkProgram(gl_context.shader_program)
+
 	skybox_vert := string(#load("../shaders/skybox.vert.glsl"))
 	skybox_frag := string(#load("../shaders/skybox.frag.glsl"))
 	skybox_ok: bool
 	gl_context.skybox_program, skybox_ok = gl.load_shaders_source(skybox_vert, skybox_frag)
 	assert(skybox_ok)
+
+	gl.BindFragDataLocation(gl_context.skybox_program, 0, "FragColor")
+	gl.BindFragDataLocation(gl_context.skybox_program, 1, "BrightColor")
+	gl.LinkProgram(gl_context.skybox_program)
 
 	gl.UseProgram(gl_context.skybox_program)
 	set_int(gl_context.skybox_program, "skybox", 0)
@@ -96,12 +116,44 @@ init_opengl :: proc() -> bool {
 		gl_context.point_depth_maps[i] = gl_create_depth_cubemap(SHADOW_WIDTH)
 	}
 
+	bloom_vert := string(#load("../shaders/bloom.vert.glsl"))
+	down_ok, up_ok, comp_ok: bool
+	gl_context.downsample_program, down_ok = gl.load_shaders_source(
+		bloom_vert,
+		string(#load("../shaders/downsample.frag.glsl")),
+	)
+	assert(down_ok)
+	gl.UseProgram(gl_context.downsample_program)
+	set_int(gl_context.downsample_program, "srcTexture", 0)
+
+	gl_context.upsample_program, up_ok = gl.load_shaders_source(
+		bloom_vert,
+		string(#load("../shaders/upsample.frag.glsl")),
+	)
+	assert(up_ok)
+	gl.UseProgram(gl_context.upsample_program)
+	set_int(gl_context.upsample_program, "srcTexture", 0)
+
+	gl_context.composite_program, comp_ok = gl.load_shaders_source(
+		bloom_vert,
+		string(#load("../shaders/composite.frag.glsl")),
+	)
+	assert(comp_ok)
+	gl.UseProgram(gl_context.composite_program)
+	set_int(gl_context.composite_program, "hdrBuffer", 0)
+	set_int(gl_context.composite_program, "bloomBlur", 1)
+
+	gl.GenVertexArrays(1, &gl_context.fullscreen_vao)
+
+	gl.UseProgram(gl_context.shader_program)
+
 	gl.Enable(gl.DEPTH_TEST)
 	gl.Enable(gl.CULL_FACE)
 	gl.CullFace(gl.BACK)
 
 	return true
 }
+
 
 opengl_window_should_close :: proc() -> bool {
 	return ope_context.should_close
@@ -115,14 +167,20 @@ opengl_begin_drawing :: proc() {
 
 	process_inputs()
 
+	w, h: i32
+	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
+	if w <= 0 || h <= 0 do return
+	gl_resize_hdr_buffers(w, h)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.hdr_fbo)
+	gl.Viewport(0, 0, w, h)
+
 	gl.ClearColor(0.2, 0.3, 0.3, 1.0)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
 	gl.UseProgram(gl_context.shader_program)
 
 	view := get_view(&ope_context.camera)
-	w, h: i32
-	sdl.GetWindowSizeInPixels(ope_context.window, &w, &h)
+
 	if w <= 0 || h <= 0 do return
 	gl.Viewport(0, 0, w, h)
 	proj := linalg.matrix4_perspective_f32(linalg.to_radians(f32(45)), f32(w) / f32(h), 0.1, 100)
@@ -160,6 +218,71 @@ opengl_begin_drawing :: proc() {
 }
 
 opengl_end_drawing :: proc() {
+	w, h := gl_context.hdr_width, gl_context.hdr_height
+	if w > 0 && h > 0 {
+		gl.Disable(gl.DEPTH_TEST)
+		gl.Disable(gl.CULL_FACE)
+		gl.BindVertexArray(gl_context.fullscreen_vao)
+
+		// 1. Downsample chain (hdr_bright_tex -> bloom_mip_tex[0..3])
+		gl.UseProgram(gl_context.downsample_program)
+		mw := w
+		mh := h
+		mip_sizes: [4][2]i32
+
+		for i in 0 ..< 4 {
+			mw = max(1, mw / 2)
+			mh = max(1, mh / 2)
+			mip_sizes[i] = {mw, mh}
+
+			gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.bloom_mip_fbo[i])
+			gl.Viewport(0, 0, mw, mh)
+			set_bool(gl_context.downsample_program, "isFirstDownsample", i == 0)
+
+			src_tex := i == 0 ? gl_context.hdr_bright_tex : gl_context.bloom_mip_tex[i - 1]
+			gl.ActiveTexture(gl.TEXTURE0)
+			gl.BindTexture(gl.TEXTURE_2D, src_tex)
+			gl.DrawArrays(gl.TRIANGLES, 0, 3)
+		}
+
+		// 2. Additive upsample chain (mip 3 -> 2 -> 1 -> 0)
+		gl.Enable(gl.BLEND)
+		gl.BlendFunc(gl.ONE, gl.ONE)
+		gl.BlendEquation(gl.FUNC_ADD)
+
+		gl.UseProgram(gl_context.upsample_program)
+		set_float(gl_context.upsample_program, "filterRadius", 1.5)
+
+		for i := 3; i > 0; i -= 1 {
+			dst_idx := i - 1
+			gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.bloom_mip_fbo[dst_idx])
+			gl.Viewport(0, 0, mip_sizes[dst_idx][0], mip_sizes[dst_idx][1])
+
+			gl.ActiveTexture(gl.TEXTURE0)
+			gl.BindTexture(gl.TEXTURE_2D, gl_context.bloom_mip_tex[i])
+			gl.DrawArrays(gl.TRIANGLES, 0, 3)
+		}
+
+		gl.Disable(gl.BLEND)
+
+		// 3. Tone-map & composite onto default framebuffer
+		gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+		gl.Viewport(0, 0, w, h)
+		gl.UseProgram(gl_context.composite_program)
+		set_float(gl_context.composite_program, "bloomIntensity", 0.45)
+		set_float(gl_context.composite_program, "exposure", 1.1)
+
+		gl.ActiveTexture(gl.TEXTURE0)
+		gl.BindTexture(gl.TEXTURE_2D, gl_context.hdr_color_tex)
+		gl.ActiveTexture(gl.TEXTURE1)
+		gl.BindTexture(gl.TEXTURE_2D, gl_context.bloom_mip_tex[0])
+		gl.DrawArrays(gl.TRIANGLES, 0, 3)
+
+		gl.ActiveTexture(gl.TEXTURE0)
+		gl.Enable(gl.DEPTH_TEST)
+		gl.Enable(gl.CULL_FACE)
+	}
+
 	sdl.GL_SwapWindow(ope_context.window)
 	poll_events()
 }
@@ -170,6 +293,84 @@ opengl_cleanup :: proc() {
 		gl_context.gl_ctx = nil
 	}
 }
+
+gl_resize_hdr_buffers :: proc(w, h: i32) {
+	if w <= 0 || h <= 0 do return
+	if gl_context.hdr_fbo != 0 && gl_context.hdr_width == w && gl_context.hdr_height == h {
+		return
+	}
+	gl_context.hdr_width = w
+	gl_context.hdr_height = h
+
+	if gl_context.hdr_fbo != 0 {
+		gl.DeleteFramebuffers(1, &gl_context.hdr_fbo)
+		gl.DeleteTextures(1, &gl_context.hdr_color_tex)
+		gl.DeleteTextures(1, &gl_context.hdr_bright_tex)
+		gl.DeleteRenderbuffers(1, &gl_context.hdr_depth_rbo)
+		gl.DeleteFramebuffers(4, &gl_context.bloom_mip_fbo[0])
+		gl.DeleteTextures(4, &gl_context.bloom_mip_tex[0])
+	}
+
+	gl.GenFramebuffers(1, &gl_context.hdr_fbo)
+	gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.hdr_fbo)
+
+	texs := [2]^u32{&gl_context.hdr_color_tex, &gl_context.hdr_bright_tex}
+	for i in 0 ..< 2 {
+		gl.GenTextures(1, texs[i])
+		gl.BindTexture(gl.TEXTURE_2D, texs[i]^)
+		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, nil)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+		gl.FramebufferTexture2D(
+			gl.FRAMEBUFFER,
+			gl.COLOR_ATTACHMENT0 + u32(i),
+			gl.TEXTURE_2D,
+			texs[i]^,
+			0,
+		)
+	}
+
+	gl.GenRenderbuffers(1, &gl_context.hdr_depth_rbo)
+	gl.BindRenderbuffer(gl.RENDERBUFFER, gl_context.hdr_depth_rbo)
+	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h)
+	gl.FramebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.DEPTH_ATTACHMENT,
+		gl.RENDERBUFFER,
+		gl_context.hdr_depth_rbo,
+	)
+
+	attachments := [2]u32{gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1}
+	gl.DrawBuffers(2, &attachments[0])
+
+	mw := w
+	mh := h
+	gl.GenFramebuffers(4, &gl_context.bloom_mip_fbo[0])
+	gl.GenTextures(4, &gl_context.bloom_mip_tex[0])
+	for i in 0 ..< 4 {
+		mw = max(1, mw / 2)
+		mh = max(1, mh / 2)
+		gl.BindFramebuffer(gl.FRAMEBUFFER, gl_context.bloom_mip_fbo[i])
+		gl.BindTexture(gl.TEXTURE_2D, gl_context.bloom_mip_tex[i])
+		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, mw, mh, 0, gl.RGBA, gl.FLOAT, nil)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+		gl.FramebufferTexture2D(
+			gl.FRAMEBUFFER,
+			gl.COLOR_ATTACHMENT0,
+			gl.TEXTURE_2D,
+			gl_context.bloom_mip_tex[i],
+			0,
+		)
+	}
+
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+}
+
 
 set_bool :: proc(program: u32, name: cstring, value: bool) {
 	gl.Uniform1i(gl.GetUniformLocation(program, name), i32(value))

@@ -61,6 +61,7 @@ gl_set_uniforms :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
 	model_mat := get_model(position, rotation, angle, scale)
 
@@ -93,6 +94,8 @@ gl_set_uniforms :: proc(
 		gl.ActiveTexture(gl.TEXTURE1)
 		gl.BindTexture(gl.TEXTURE_2D, specular.id)
 	}
+
+	set_float(gl_context.shader_program, "emissive", emissive)
 }
 
 opengl_draw_triangle :: proc(
@@ -106,8 +109,20 @@ opengl_draw_triangle :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	gl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	gl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	gl.BindVertexArray(triangle.vao)
 	gl.DrawArrays(gl.TRIANGLES, 0, 3)
@@ -124,8 +139,20 @@ opengl_draw_quad :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	gl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	gl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	gl.BindVertexArray(quad.vao)
 	gl.DrawElements(gl.TRIANGLES, 6, gl.UNSIGNED_INT, nil)
@@ -142,8 +169,20 @@ opengl_draw_cube :: proc(
 	color: Color,
 	tiling: f32,
 	shininess: f32,
+	emissive: f32,
 ) {
-	gl_set_uniforms(position, rotation, angle, scale, diffuse, specular, color, tiling, shininess)
+	gl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
 
 	gl.BindVertexArray(cube.vao)
 	gl.DrawElements(gl.TRIANGLES, 36, gl.UNSIGNED_INT, nil)

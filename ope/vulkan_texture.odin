@@ -136,7 +136,20 @@ vk_transition_image :: proc(
 		src_access = {.TRANSFER_WRITE}
 		dst_stage = {.FRAGMENT_SHADER}
 		dst_access = {.SHADER_READ}
+
+	case old_layout == .COLOR_ATTACHMENT_OPTIMAL && new_layout == .SHADER_READ_ONLY_OPTIMAL:
+		src_stage = {.COLOR_ATTACHMENT_OUTPUT}
+		src_access = {.COLOR_ATTACHMENT_WRITE}
+		dst_stage = {.FRAGMENT_SHADER}
+		dst_access = {.SHADER_READ}
+
+	case old_layout == .SHADER_READ_ONLY_OPTIMAL && new_layout == .COLOR_ATTACHMENT_OPTIMAL:
+		src_stage = {.FRAGMENT_SHADER}
+		src_access = {.SHADER_READ}
+		dst_stage = {.COLOR_ATTACHMENT_OUTPUT}
+		dst_access = {.COLOR_ATTACHMENT_WRITE, .COLOR_ATTACHMENT_READ}
 	}
+
 
 	barrier := vk.ImageMemoryBarrier2 {
 		sType = .IMAGE_MEMORY_BARRIER_2,

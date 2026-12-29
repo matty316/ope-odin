@@ -18,6 +18,7 @@ struct PointLight {
 };
 
 out vec4 FragColor;
+out vec4 BrightColor;
 
 in vec3 frag_pos;
 in vec3 normal;
@@ -37,6 +38,7 @@ uniform float shininess;
 uniform DirLight dirLight;
 uniform PointLight pointLights[MAX_POINT_LIGHTS];
 uniform int numOfPointLights;
+uniform float emissive;
 
 vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir, vec3 diffTexture, vec3 specTexture);
 vec3 calcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir, vec3 diffTexture, vec3 specTexture, int index);
@@ -44,16 +46,25 @@ float dirShadow(vec4 fragPosLightSpace, DirLight light);
 float pointShadow(vec3 fragPos, PointLight light, int index);
 
 void main() {
-  vec3 norm = normalize(normal);
-  vec3 viewDir = normalize(view_pos - frag_pos);
+  vec3 result;
+  if (emissive > 0.0) {
+    result = color.rgb * emissive;
+  } else {
+    vec3 norm = normalize(normal);
+    vec3 viewDir = normalize(view_pos - frag_pos);
 
-  vec3 diffTexture = vec3(texture(diffuseSampler, uv * tiling));
-  vec3 specTexture = vec3(texture(specularSampler, uv * tiling));
+    vec3 diffTexture = vec3(texture(diffuseSampler, uv * tiling));
+    vec3 specTexture = vec3(texture(specularSampler, uv * tiling));
 
-  vec3 result = calcDirLight(dirLight, norm, viewDir, diffTexture, specTexture);
-  for (int i = 0; i < min(numOfPointLights, MAX_POINT_LIGHTS); i++)
-    result += calcPointLight(pointLights[i], norm, frag_pos, viewDir, diffTexture, specTexture, i);
-  FragColor = vec4(result, 1.0) * color;
+    result = calcDirLight(dirLight, norm, viewDir, diffTexture, specTexture);
+    for (int i = 0; i < min(numOfPointLights, MAX_POINT_LIGHTS); i++)
+      result += calcPointLight(pointLights[i], norm, frag_pos, viewDir, diffTexture, specTexture, i);
+    result *= color.rgb;
+  }
+
+  FragColor = vec4(result, color.a);
+  float brightness = dot(result, vec3(0.2126, 0.7152, 0.0722));
+  BrightColor = (brightness > 1.0) ? vec4(result, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 }
 
 vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir, vec3 diffTexture, vec3 specTexture) {

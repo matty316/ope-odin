@@ -108,6 +108,10 @@ draw_shape :: proc(
 
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
+		if (gl_context.rendering_shadow || gl_context.rendering_point_shadow) && emissive > 0.0 {
+			return
+		}
+
 		switch s in shape {
 		case Triangle:
 			triangle: OpenGLTriangle = s.(OpenGLTriangle)
@@ -122,6 +126,7 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
 		case Quad:
 			quad: OpenGLQuad = s.(OpenGLQuad)
@@ -136,6 +141,7 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
 		case Cube:
 			cube: OpenGLCube = s.(OpenGLCube)
@@ -150,6 +156,7 @@ draw_shape :: proc(
 				color,
 				tiling,
 				shininess,
+				emissive,
 			)
 		}
 	case .Vulkan:
