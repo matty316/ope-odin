@@ -118,15 +118,38 @@ float samplePointShadowMap(int index, float3 dir) {
     return 1.0;
 }
 
-float pointShadow(float3 fragPos, PointLight light, int index) {
-    float3 fragToLight = fragPos - light.position;
+static const float3 gridSamplingDisk[20] = {
+    float3( 1,  1,  1), float3( 1, -1,  1), float3(-1, -1,  1), float3(-1,  1,  1),
+    float3( 1,  1, -1), float3( 1, -1, -1), float3(-1, -1, -1), float3(-1,  1, -1),
+    float3( 1,  1,  0), float3( 1, -1,  0), float3(-1, -1,  0), float3(-1,  1,  0),
+    float3( 1,  0,  1), float3(-1,  0,  1), float3( 1,  0, -1), float3(-1,  0, -1),
+    float3( 0,  1,  1), float3( 0, -1,  1), float3( 0, -1, -1), float3( 0,  1, -1)
+};
+
+float pointShadow(float3 fragPos, float3 normal, PointLight light, int index) {
+    float3 lightDir = normalize(light.position - fragPos);
+    float cosTheta = saturate(dot(normal, lightDir));
+
+    // Shift lookup outward along the geometric normal at grazing angles
+    float normalOffset = (1.0 - cosTheta) * 0.03;
+    float3 biasedPos = fragPos + normal * normalOffset;
+
+    float3 fragToLight = biasedPos - light.position;
     float currentDepth = length(fragToLight);
     if (currentDepth >= scene.point_far_plane)
         return 0.0;
 
-    float closestDepth = samplePointShadowMap(index, fragToLight) * scene.point_far_plane;
-    float bias = 0.05;
-    return (currentDepth - bias > closestDepth) ? 1.0 : 0.0;
+    float bias = max(0.01 * (1.0 - cosTheta), 0.002);
+    float viewDistance = length(scene.view_pos - fragPos);
+    float diskRadius = (1.0 + (viewDistance / scene.point_far_plane)) / 200.0;
+
+    float shadow = 0.0;
+    for (int i = 0; i < 20; ++i) {
+        float closestDepth = samplePointShadowMap(index, fragToLight + gridSamplingDisk[i] * diskRadius) * scene.point_far_plane;
+        if (currentDepth - bias > closestDepth)
+            shadow += 1.0;
+    }
+    return shadow / 20.0;
 }
 
 float3 calcDirLight(DirLight light, float3 normal, float3 viewDir, float3 diffTexture, float3 specTexture, float4 fragPosLightSpace) {
@@ -156,7 +179,7 @@ float3 calcPointLight(PointLight light, float3 normal, float3 fragPos, float3 vi
     float3 ambient = light.ambient * diffTexture * attenuation;
     float3 diffuse = light.diffuse * diff * diffTexture * attenuation;
     float3 specular = light.specular * spec * specTexture * attenuation;
-    float shadow = pointShadow(fragPos, light, index);
+    float shadow = pointShadow(fragPos, normal, light, index);
     return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
@@ -167,6 +190,8 @@ struct FragOutput {
 
 float3 perturbNormal(float3 N, float3 V, float2 texcoord) {
     float3 mapN = normalSampler.Sample(texcoord).xyz * 2.0 - 1.0;
+    if (dot(mapN.xy, mapN.xy) < 0.0002)
+        return N;
     float3 dp1  = ddx(V);
     float3 dp2  = ddy(V);
     float2 duv1 = ddx(texcoord);
@@ -177,11 +202,14 @@ float3 perturbNormal(float3 N, float3 V, float2 texcoord) {
     float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
     float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
 
-    float invmax = rsqrt(max(dot(T, T), dot(B, B)));
-    float3x3 TBN = float3x3(T * invmax, B * invmax, N);
-    return normalize(mul(mapN, TBN));
+    float maxLen = max(dot(T, T), dot(B, B));
+    if (maxLen < 1e-8)
+        return N;
+    float invmax = rsqrt(maxLen);
+    T *= invmax;
+    B *= invmax;
+    return normalize(T * mapN.x + B * mapN.y + N * mapN.z);
 }
-
 
 [shader("fragment")]
 FragOutput fragMain(VSOutput input) {
