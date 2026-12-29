@@ -1,5 +1,6 @@
 package ope
 
+import "core:math"
 import gl "vendor:OpenGL"
 import stb "vendor:stb/image"
 
@@ -16,8 +17,9 @@ gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
 
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gl.TexParameterf(gl.TEXTURE_2D, gl.TEXTURE_MAX_ANISOTROPY, 16.0)
 
 	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
 
@@ -31,14 +33,17 @@ gl_load_texture :: proc(path: cstring) -> OpenGLTexture {
 gl_load_texture_dsa :: proc(path: cstring) -> OpenGLTexture {
 	w, h, pixels := load_image(path, true)
 
+	levels := i32(math.floor(math.log2(f32(max(w, h))))) + 1
+
 	texture: OpenGLTexture
 	gl.CreateTextures(gl.TEXTURE_2D, 1, &texture.id)
 	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_S, gl.REPEAT)
 	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_T, gl.REPEAT)
-	gl.TextureParameteri(texture.id, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
 	gl.TextureParameteri(texture.id, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	gl.TextureParameterf(texture.id, gl.TEXTURE_MAX_ANISOTROPY, 16.0)
 
-	gl.TextureStorage2D(texture.id, 1, gl.RGBA8, w, h)
+	gl.TextureStorage2D(texture.id, levels, gl.RGBA8, w, h)
 	gl.TextureSubImage2D(texture.id, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
 
 	gl.GenerateTextureMipmap(texture.id)
