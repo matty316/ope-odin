@@ -10,9 +10,9 @@ i'm buidling this to learn and improve my graphic programming knowledge so proba
 
 ## dependencies
 
-sdl3 and libc++ (for vulkan)
+sdl3 (plus libc++ and vulkanSDK for vulkan)
 
-...that's it i think. install it with a package manager
+...that's it i think. install sld3 and libc++ with a package manager and get the vulkanSDK from [https://vulkan.lunarg.com/sdk/home](https://vulkan.lunarg.com/sdk/home)
 
 ## how to use
 
