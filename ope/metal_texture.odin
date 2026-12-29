@@ -13,7 +13,12 @@ MetalTexture :: struct {
 mtl_load_texture :: proc(path: cstring) -> MetalTexture {
 	w, h, pixels := load_image(path, true)
 
-	texture_desc := mtl.TextureDescriptor.alloc()->init()
+	texture_desc := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+		.RGBA8Unorm,
+		ns.UInteger(w),
+		ns.UInteger(h),
+		true,
+	)
 	texture_desc->setPixelFormat(.RGBA8Unorm)
 	texture_desc->setWidth(ns.UInteger(w))
 	texture_desc->setHeight(ns.UInteger(h))
@@ -28,6 +33,13 @@ mtl_load_texture :: proc(path: cstring) -> MetalTexture {
 	bytes_per_row := 4 * w
 
 	texture->replaceRegion(region, 0, pixels, ns.UInteger(bytes_per_row))
+
+	cmd_buf := mtl_context.command_queue->commandBuffer()
+	blit := cmd_buf->blitCommandEncoder()
+	blit->generateMipmapsForTexture(texture)
+	blit->endEncoding()
+	cmd_buf->commit()
+	cmd_buf->waitUntilCompleted()
 
 	texture_desc->release()
 	stb.image_free(pixels)

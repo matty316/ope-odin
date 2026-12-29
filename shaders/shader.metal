@@ -135,6 +135,8 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
   } else {
     constexpr sampler textureSampler (mag_filter::linear,
                                       min_filter::linear,
+                                      mip_filter::linear,
+                                      max_anisotropy(16),
                                       address::repeat);
     const float3 diffuseSample = float3(diffuseTexture.sample(textureSampler, in.uv * uniforms.tiling));
     const float3 specularSample = float3(specularTexture.sample(textureSampler, in.uv * uniforms.tiling));
