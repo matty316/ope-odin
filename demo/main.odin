@@ -79,6 +79,8 @@ main :: proc() {
 	ope.destroy_texture(&specular)
 	ope.destroy_texture(&floor_diff)
 	ope.destroy_texture(&floor_spec)
+	ope.destroy_texture(&floor_norm)
+	ope.destroy_font(&font)
 
 	ope.cleanup()
 }

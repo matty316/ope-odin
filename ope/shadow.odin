@@ -33,6 +33,8 @@ end_render_shadow :: proc() {
 }
 
 begin_render_point_shadow :: proc(light_index: i32, face: int) {
+	if light_index >= MAX_POINT_SHADOWS do return
+	ope_context.rendering_point_shadow = true
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
 		gl_begin_render_point_shadow(light_index, i32(face), SHADOW_WIDTH)
@@ -46,6 +48,8 @@ begin_render_point_shadow :: proc(light_index: i32, face: int) {
 }
 
 end_render_point_shadow :: proc() {
+	if !ope_context.rendering_point_shadow do return
+	ope_context.rendering_point_shadow = false
 	switch ope_context.backend {
 	case .OpenGL, .OpenGL3:
 		gl_end_render_point_shadow()

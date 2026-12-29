@@ -154,6 +154,7 @@ vk_end_render_shadow :: proc() {
 vk_begin_render_point_shadow :: proc(light_index: i32, face: i32, size: i32) {
 	assert(light_index >= 0 && light_index < ope_context.num_of_point_lights)
 	assert(face >= 0 && face < 6)
+	if light_index >= MAX_POINT_SHADOWS do return
 
 	data := &vk_context.data
 	cmd := vk_ensure_shadow_cmd()
@@ -207,6 +208,7 @@ vk_begin_render_point_shadow :: proc(light_index: i32, face: i32, size: i32) {
 
 vk_end_render_point_shadow :: proc() {
 	data := &vk_context.data
+	if !data.rendering_point_shadow do return
 	cmd := data.shadow_cmd_buffers[data.current_frame]
 	vk.CmdEndRendering(cmd)
 

@@ -56,8 +56,8 @@ RenderData :: struct {
 	shadow_pipeline:         vk.Pipeline,
 	point_shadow_pipeline:   vk.Pipeline,
 	shadow_depth_image:      AllocatedImage,
-	point_shadow_images:     [MAX_POINT_LIGHTS]AllocatedImage,
-	point_shadow_face_views: [MAX_POINT_LIGHTS][6]vk.ImageView,
+	point_shadow_images:     [MAX_POINT_SHADOWS]AllocatedImage,
+	point_shadow_face_views: [MAX_POINT_SHADOWS][6]vk.ImageView,
 	shadow_sampler:          vk.Sampler,
 	shadow_cmd_buffers:      [MAX_FRAMES_IN_FLIGHT]vk.CommandBuffer,
 	shadow_cmd_recording:    bool,
@@ -158,15 +158,21 @@ device_initialization :: proc(init: ^Init) -> (ok: bool) {
 	}
 
 	// Physical device
+	features10 := vk.PhysicalDeviceFeatures {
+		samplerAnisotropy = true,
+	}
+
+	features11 := vk.PhysicalDeviceVulkan11Features {
+		sType                = .PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+		shaderDrawParameters = true,
+	}
+
 	features13 := vk.PhysicalDeviceVulkan13Features {
 		sType            = .PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
 		synchronization2 = true,
 		dynamicRendering = true,
 	}
 
-	features10 := vk.PhysicalDeviceFeatures {
-		samplerAnisotropy = true,
-	}
 
 	selector: vkb.Physical_Device_Selector
 	vkb.physical_device_selector_init(&selector, init.instance)
@@ -175,6 +181,7 @@ device_initialization :: proc(init: ^Init) -> (ok: bool) {
 	vkb.physical_device_selector_set_minimum_version(&selector, MINIMUM_API_VERSION)
 	vkb.physical_device_selector_set_surface(&selector, surface)
 	vkb.physical_device_selector_set_required_features(&selector, features10)
+	vkb.physical_device_selector_set_required_features_11(&selector, features11)
 	vkb.physical_device_selector_set_required_features_13(&selector, features13)
 
 	vkb_physical_device_err := vkb.physical_device_selector_select(
@@ -396,7 +403,7 @@ create_descriptors_and_ubos :: proc(init: ^Init, data: ^RenderData) -> (ok: bool
 		{
 			binding = 2,
 			descriptorType = .COMBINED_IMAGE_SAMPLER,
-			descriptorCount = MAX_POINT_LIGHTS,
+			descriptorCount = MAX_POINT_SHADOWS,
 			stageFlags = {.FRAGMENT},
 		},
 	}
@@ -1037,7 +1044,7 @@ vulkan_cleanup :: proc() {
 	// Destroy shadow resources
 	vk.DestroySampler(init.device.vk_device, data.shadow_sampler, nil)
 	vk_destroy_image(&data.shadow_depth_image)
-	for i in 0 ..< MAX_POINT_LIGHTS {
+	for i in 0 ..< MAX_POINT_SHADOWS {
 		for face in 0 ..< 6 {
 			vk.DestroyImageView(init.device.vk_device, data.point_shadow_face_views[i][face], nil)
 		}
@@ -1309,8 +1316,8 @@ vulkan_begin_drawing :: proc() {
 		imageView   = data.shadow_depth_image.view,
 		imageLayout = .SHADER_READ_ONLY_OPTIMAL,
 	}
-	pt_shadow_infos: [MAX_POINT_LIGHTS]vk.DescriptorImageInfo
-	for i in 0 ..< MAX_POINT_LIGHTS {
+	pt_shadow_infos: [MAX_POINT_SHADOWS]vk.DescriptorImageInfo
+	for i in 0 ..< MAX_POINT_SHADOWS {
 		pt_shadow_infos[i] = vk.DescriptorImageInfo {
 			sampler     = data.shadow_sampler,
 			imageView   = data.point_shadow_images[i].view,
@@ -1339,7 +1346,7 @@ vulkan_begin_drawing :: proc() {
 			sType = .WRITE_DESCRIPTOR_SET,
 			dstSet = scene_set,
 			dstBinding = 2,
-			descriptorCount = MAX_POINT_LIGHTS,
+			descriptorCount = MAX_POINT_SHADOWS,
 			descriptorType = .COMBINED_IMAGE_SAMPLER,
 			pImageInfo = &pt_shadow_infos[0],
 		},
@@ -1784,7 +1791,7 @@ create_shadow_pipelines :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 		{.DEPTH_STENCIL_ATTACHMENT, .SAMPLED},
 	)
 
-	for i in 0 ..< MAX_POINT_LIGHTS {
+	for i in 0 ..< MAX_POINT_SHADOWS {
 		data.point_shadow_images[i] = vk_create_image(
 			SHADOW_WIDTH,
 			SHADOW_WIDTH,
@@ -1828,7 +1835,7 @@ create_shadow_pipelines :: proc(init: ^Init, data: ^RenderData) -> (ok: bool) {
 			.UNDEFINED,
 			.SHADER_READ_ONLY_OPTIMAL,
 		)
-		for i in 0 ..< MAX_POINT_LIGHTS {
+		for i in 0 ..< MAX_POINT_SHADOWS {
 			vk_transition_depth_layer(
 				cmd,
 				d.point_shadow_images[i].image,
