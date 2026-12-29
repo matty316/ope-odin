@@ -58,7 +58,7 @@ when ODIN_OS == .Darwin {
 } else {
 	Mesh :: union {
 		OpenGLMesh,
-		VulkanMesh,
+		VkMesh,
 	}
 }
 
