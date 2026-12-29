@@ -38,6 +38,11 @@ OpeContext :: struct {
 	text_vertices:          [dynamic]TextVertex,
 	text_indices:           [dynamic]u32,
 	rendering_point_shadow: bool,
+	average_interval:       f32,
+	num_frames:             u32,
+	accumulated_time:       f32,
+	current_fps:            f32,
+	default_font:           Font,
 }
 
 ope_context: OpeContext
@@ -52,10 +57,11 @@ init_auto :: proc(title: cstring, w, h: i32, fullscreen: bool) {
 
 init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context = {
-		backend         = backend,
-		camera          = camera(),
-		delta_time      = 0,
-		look_sensitvity = 1000,
+		backend          = backend,
+		camera           = camera(),
+		delta_time       = 0,
+		look_sensitvity  = 1000,
+		average_interval = 0.5,
 	}
 
 	when ODIN_OS != .Darwin {
@@ -107,6 +113,7 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 	ope_context.white_texture = load_texture("../textures/white.png")
 	ope_context.black_texture = load_texture("../textures/black.png")
 	ope_context.normal_texture = load_texture("../textures/normal.png")
+	ope_context.default_font = load_font("../fonts/JetBrainsMonoNLNerdFont-Medium.ttf")
 	ope_context.floor = create_quad()
 }
 
@@ -373,4 +380,28 @@ destroy_shape :: proc(shape: ^Shape) {
 
 num_of_point_lights :: proc() -> i32 {
 	return ope_context.num_of_point_lights
+}
+
+tick :: proc(print_fps: bool = false, frame_rendered: bool = true) -> bool {
+	if frame_rendered do ope_context.num_frames += 1
+	ope_context.accumulated_time += ope_context.delta_time
+
+	if ope_context.accumulated_time > ope_context.average_interval {
+		ope_context.current_fps = f32(ope_context.num_frames) / ope_context.accumulated_time
+		if print_fps do fmt.printfln("FPS: %.1f", ope_context.current_fps)
+		ope_context.num_frames = 0
+		ope_context.accumulated_time = 0
+		return true
+	}
+	return false
+}
+
+get_fps :: proc() -> f32 {
+	return ope_context.current_fps
+}
+
+draw_fps :: proc(w: f32 = 50, h: f32 = 50) {
+	tick()
+	fps_string := fmt.tprintf("FPS: %.1f", ope_context.current_fps)
+	draw_text(fps_string, w, h)
 }

@@ -16,8 +16,8 @@ NUM_LIGHTS_PER_ROW :: 4
 DISTANCE_BETWEEN_LIGHTS :: 20
 
 main :: proc() {
-	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .Metal) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
+	// ope.init("ope window", 1280, 720, false, .OpenGL) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
@@ -28,8 +28,6 @@ main :: proc() {
 
 	vertices, indices := generate_sphere()
 	mesh = ope.create_mesh(vertices[:], indices[:])
-
-	font := ope.load_font("../fonts/JetBrainsMonoNLNerdFont-Medium.ttf")
 
 	// ope.add_dir_light()
 	for i in 0 ..< NUM_LIGHTS_PER_ROW {
@@ -77,7 +75,7 @@ main :: proc() {
 		}
 		ope.draw_skybox()
 
-		ope.draw_text(font, "ope, here's some text", 100, 100)
+		ope.draw_fps()
 		ope.end_drawing()
 	}
 
@@ -88,7 +86,6 @@ main :: proc() {
 	ope.destroy_texture(&floor_diff)
 	ope.destroy_texture(&floor_spec)
 	ope.destroy_texture(&floor_norm)
-	ope.destroy_font(&font)
 
 	ope.cleanup()
 }

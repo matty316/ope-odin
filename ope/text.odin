@@ -57,7 +57,13 @@ destroy_font :: proc(font: ^Font) {
 	destroy_texture(&font.texture)
 }
 
-draw_text :: proc(font: Font, text: string, x, y: f32, scale: f32 = 1.0, color: Color = WHITE) {
+draw_text :: proc(
+	text: string,
+	x, y: f32,
+	font: Font = ope_context.default_font,
+	scale: f32 = 1.0,
+	color: Color = WHITE,
+) {
 	if len(text) == 0 do return
 	f := font
 
