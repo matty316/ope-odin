@@ -15,7 +15,7 @@ lightPos: [3]f32 = {0, HEIGHT - 1, 0}
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .Vulkan) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .Metal) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")

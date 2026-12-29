@@ -95,3 +95,24 @@ mtl_load_cubemap :: proc(paths: [6]cstring) -> MetalTexture {
 
 	return MetalTexture{texture = texture}
 }
+
+mtl_create_r8_texture :: proc(w, h: i32, pixels: []u8) -> MetalTexture {
+	texture_desc := mtl.TextureDescriptor.texture2DDescriptorWithPixelFormat(
+		.R8Unorm,
+		ns.UInteger(w),
+		ns.UInteger(h),
+		false,
+	)
+	texture_desc->setUsage({.ShaderRead})
+	texture_desc->setStorageMode(.Shared)
+	texture := mtl_context.device->newTextureWithDescriptor(texture_desc)
+
+	region := mtl.Region {
+		origin = {0, 0, 0},
+		size   = {ns.UInteger(w), ns.UInteger(h), 1},
+	}
+	texture->replaceRegion(region, 0, raw_data(pixels), ns.UInteger(w))
+	texture_desc->release()
+
+	return MetalTexture{texture = texture}
+}

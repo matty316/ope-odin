@@ -45,6 +45,8 @@ MetalContext :: struct {
 	downsample_pipeline:    ^mtl.RenderPipelineState,
 	upsample_pipeline:      ^mtl.RenderPipelineState,
 	composite_pipeline:     ^mtl.RenderPipelineState,
+	text_pipeline:          ^mtl.RenderPipelineState,
+	text_encoder:           ^mtl.RenderCommandEncoder,
 }
 
 mtl_context: MetalContext
@@ -285,6 +287,51 @@ init_metal :: proc() -> bool {
 	)
 	assert(comp_err == nil && mtl_context.composite_pipeline != nil)
 
+	// 7. 2D Text Pipeline (Alpha-blended onto swapchain)
+	text_vert := library->newFunctionWithName(ns.AT("text_vertex"))
+	text_frag := library->newFunctionWithName(ns.AT("text_fragment"))
+
+	text_vdesc := mtl.VertexDescriptor.vertexDescriptor()
+	t_attr0 := text_vdesc->attributes()->object(0)
+	t_attr0->setFormat(.Float2)
+	t_attr0->setOffset(ns.UInteger(offset_of(TextVertex, pos)))
+	t_attr0->setBufferIndex(0)
+
+	t_attr1 := text_vdesc->attributes()->object(1)
+	t_attr1->setFormat(.Float2)
+	t_attr1->setOffset(ns.UInteger(offset_of(TextVertex, uv)))
+	t_attr1->setBufferIndex(0)
+
+	t_attr2 := text_vdesc->attributes()->object(2)
+	t_attr2->setFormat(.Float4)
+	t_attr2->setOffset(ns.UInteger(offset_of(TextVertex, color)))
+	t_attr2->setBufferIndex(0)
+
+	t_layout0 := text_vdesc->layouts()->object(0)
+	t_layout0->setStride(size_of(TextVertex))
+	t_layout0->setStepFunction(.PerVertex)
+
+	text_desc := mtl.RenderPipelineDescriptor.alloc()->init()
+	text_desc->setVertexFunction(text_vert)
+	text_desc->setFragmentFunction(text_frag)
+	text_desc->setVertexDescriptor(text_vdesc)
+
+	text_att := text_desc->colorAttachments()->object(0)
+	text_att->setPixelFormat(mtl_context.metal_layer->pixelFormat())
+	text_att->setBlendingEnabled(true)
+	text_att->setRgbBlendOperation(.Add)
+	text_att->setAlphaBlendOperation(.Add)
+	text_att->setSourceRGBBlendFactor(.SourceAlpha)
+	text_att->setDestinationRGBBlendFactor(.OneMinusSourceAlpha)
+	text_att->setSourceAlphaBlendFactor(.One)
+	text_att->setDestinationAlphaBlendFactor(.OneMinusSourceAlpha)
+
+	text_err: ^ns.Error
+	mtl_context.text_pipeline, text_err = mtl_context.device->newRenderPipelineStateWithDescriptor(
+		text_desc,
+	)
+	assert(text_err == nil && mtl_context.text_pipeline != nil)
+
 	return true
 }
 
@@ -492,6 +539,11 @@ metal_end_drawing :: proc() {
 		}
 		comp_enc->setFragmentBytes(&cu, size_of(MetalBloomUniforms), 11)
 		comp_enc->drawPrimitives(.Triangle, 0, 3)
+
+		mtl_context.text_encoder = comp_enc
+		flush_text_batch()
+		mtl_context.text_encoder = nil
+
 		comp_enc->endEncoding()
 	}
 
@@ -501,4 +553,36 @@ metal_end_drawing :: proc() {
 	mtl_context.command_buffer = nil
 
 	poll_events()
+}
+
+MetalTextUniforms :: struct {
+	screen_size: [2]f32,
+}
+
+metal_flush_text_batch :: proc() {
+	enc := mtl_context.text_encoder
+	if enc == nil do return
+
+	num_indices := len(ope_context.text_indices)
+	if num_indices == 0 do return
+
+	w := f32(mtl_context.hdr_color_texture->width())
+	h := f32(mtl_context.hdr_color_texture->height())
+	if w <= 0 || h <= 0 do return
+
+	// Expand indexed quads into non-indexed triangles in temp_allocator so setVertexBytes copies directly into the command buffer
+	expanded := make([]TextVertex, num_indices, context.temp_allocator)
+	for idx, i in ope_context.text_indices {
+		expanded[i] = ope_context.text_vertices[idx]
+	}
+
+	enc->setRenderPipelineState(mtl_context.text_pipeline)
+
+	u := MetalTextUniforms {
+		screen_size = {w, h},
+	}
+	enc->setVertexBytes(&u, size_of(MetalTextUniforms), 11)
+	enc->setVertexBytes(raw_data(expanded), ns.UInteger(len(expanded) * size_of(TextVertex)), 0)
+	enc->setFragmentTexture(ope_context.active_font_texture.(MetalTexture).texture, 0)
+	enc->drawPrimitives(.Triangle, 0, ns.UInteger(len(expanded)))
 }

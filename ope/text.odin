@@ -120,7 +120,7 @@ flush_text_batch :: proc() {
 		vulkan_flush_text_batch()
 	case .Metal:
 		when ODIN_OS == .Darwin {
-			// metal_flush_text_batch()
+			metal_flush_text_batch()
 		}
 	}
 

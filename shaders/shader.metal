@@ -495,3 +495,37 @@ float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> nor
   B *= invmax;
   return normalize(T * mapN.x + B * mapN.y + N * mapN.z);
 }
+
+// --- 2D Text Shaders ---
+struct TextVertexIn {
+    float2 aPos   [[attribute(0)]];
+    float2 aUV    [[attribute(1)]];
+    float4 aColor [[attribute(2)]];
+};
+
+struct TextVertexOut {
+    float4 position [[position]];
+    float2 uv;
+    float4 vColor;
+};
+
+struct TextUniforms {
+    float2 screenSize;
+};
+
+vertex TextVertexOut text_vertex(TextVertexIn in [[stage_in]],
+                                 constant TextUniforms& uniforms [[buffer(11)]]) {
+    TextVertexOut out;
+    float2 ndc = (in.aPos / uniforms.screenSize) * 2.0 - 1.0;
+    out.position = float4(ndc.x, -ndc.y, 0.0, 1.0);
+    out.uv = in.aUV;
+    out.vColor = in.aColor;
+    return out;
+}
+
+fragment float4 text_fragment(TextVertexOut in [[stage_in]],
+                              texture2d<float> fontAtlas [[texture(0)]]) {
+    constexpr sampler textSampler(coord::normalized, address::clamp_to_edge, filter::linear);
+    float alpha = fontAtlas.sample(textSampler, in.uv).r * in.vColor.a;
+    return float4(in.vColor.rgb, alpha);
+}
