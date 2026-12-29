@@ -77,6 +77,8 @@ float dirShadow(float4 fragPosLightSpace,
                 sampler shadowSampler);
 
 float pointShadow(float3 fragPos,
+                  float3 normal,
+                  float3 viewPos,
                   PointLight light,
                   float farPlane,
                   depthcube<float> shadowCube);
@@ -93,7 +95,9 @@ float3 calcDirLight(DirLight light,
 
 float3 calcPointLight(PointLight light,
                       float3 normal,
+                      float3 geomNormal,
                       float3 fragPos,
+                      float3 viewPos,
                       float3 viewDir,
                       float shininess,
                       float3 diffuseSample,
@@ -141,7 +145,8 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
     const float3 diffuseSample = float3(diffuseTexture.sample(textureSampler, in.uv * uniforms.tiling));
     const float3 specularSample = float3(specularTexture.sample(textureSampler, in.uv * uniforms.tiling));
 
-    float3 norm = perturbNormal(normalize(in.normal), in.fragPos, in.uv * uniforms.tiling, normalTexture, textureSampler);
+    float3 geomNorm = normalize(in.normal);
+    float3 norm = perturbNormal(geomNorm, in.fragPos, in.uv * uniforms.tiling, normalTexture, textureSampler);
     float3 viewDir = normalize(float3(uniforms.viewPos) - in.fragPos);
 
     result = calcDirLight(
@@ -161,7 +166,9 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
       result += calcPointLight(
         uniforms.pointLights[i],
         norm,
+        geomNorm,
         in.fragPos,
+        float3(uniforms.viewPos),
         viewDir,
         uniforms.shininess,
         diffuseSample,
@@ -207,20 +214,45 @@ float dirShadow(float4 fragPosLightSpace,
   return shadow / 9.0;
 }
 
+constant float3 gridSamplingDisk[20] = {
+  float3( 1,  1,  1), float3( 1, -1,  1), float3(-1, -1,  1), float3(-1,  1,  1),
+  float3( 1,  1, -1), float3( 1, -1, -1), float3(-1, -1, -1), float3(-1,  1, -1),
+  float3( 1,  1,  0), float3( 1, -1,  0), float3(-1, -1,  0), float3(-1,  1,  0),
+  float3( 1,  0,  1), float3(-1,  0,  1), float3( 1,  0, -1), float3(-1,  0, -1),
+  float3( 0,  1,  1), float3( 0, -1,  1), float3( 0, -1, -1), float3( 0,  1, -1)
+};
+
 float pointShadow(float3 fragPos,
+                  float3 normal,
+                  float3 viewPos,
                   PointLight light,
                   float farPlane,
                   depthcube<float> shadowCube) {
   constexpr sampler cubeSampler(coord::normalized, address::clamp_to_edge, filter::nearest);
-  float3 fragToLight = fragPos - float3(light.position);
+  float3 lightDir = normalize(float3(light.position) - fragPos);
+  float cosTheta = saturate(dot(normal, lightDir));
+
+  float normalOffset = (1.0 - cosTheta) * 0.03;
+  float3 biasedPos = fragPos + normal * normalOffset;
+
+  float3 fragToLight = biasedPos - float3(light.position);
   float currentDepth = length(fragToLight);
   if (currentDepth >= farPlane)
     return 0.0;
 
-  float3 sampleDir = float3(fragToLight.x, fragToLight.y, -fragToLight.z);
-  float closestDepth = shadowCube.sample(cubeSampler, sampleDir) * farPlane;
-  float bias = 0.05;
-  return (currentDepth - bias > closestDepth) ? 1.0 : 0.0;
+  float bias = max(0.01 * (1.0 - cosTheta), 0.002);
+  float viewDistance = length(viewPos - fragPos);
+  float diskRadius = (1.0 + (viewDistance / farPlane)) / 200.0;
+
+  float shadow = 0.0;
+  for (int i = 0; i < 20; ++i) {
+    float3 offsetDir = fragToLight + gridSamplingDisk[i] * diskRadius;
+    float3 sampleDir = float3(offsetDir.x, offsetDir.y, -offsetDir.z);
+    float closestDepth = shadowCube.sample(cubeSampler, sampleDir) * farPlane;
+    if (currentDepth - bias > closestDepth)
+      shadow += 1.0;
+  }
+  return shadow / 20.0;
 }
 
 float3 calcDirLight(DirLight light,
@@ -246,7 +278,9 @@ float3 calcDirLight(DirLight light,
 
 float3 calcPointLight(PointLight light,
                       float3 normal,
+                      float3 geomNormal,
                       float3 fragPos,
+                      float3 viewPos,
                       float3 viewDir,
                       float shininess,
                       float3 diffuseSample,
@@ -262,13 +296,10 @@ float3 calcPointLight(PointLight light,
   float distance = length(float3(light.position) - fragPos);
   float attenuation = 1.0 / (light.attenuation.x + light.attenuation.y * distance + light.attenuation.z * (distance * distance));
 
-  float3 ambient = light.ambient * diffuseSample;
-  float3 diffuse = light.diffuse * diff * diffuseSample;
-  float3 specular = light.specular * spec * specularSample;
-  ambient *= attenuation;
-  diffuse *= attenuation;
-  specular *= attenuation;
-  float shadow = pointShadow(fragPos, light, farPlane, shadowCube);
+  float3 ambient = light.ambient * diffuseSample * attenuation;
+  float3 diffuse = light.diffuse * diff * diffuseSample * attenuation;
+  float3 specular = light.specular * spec * specularSample * attenuation;
+  float shadow = pointShadow(fragPos, geomNormal, viewPos, light, farPlane, shadowCube);
   return ambient + (1.0 - shadow) * (diffuse + specular);
 }
 
@@ -439,6 +470,8 @@ fragment float4 bloom_composite(FullscreenOut in [[stage_in]],
 
 float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> normalTex, sampler s) {
   float3 mapN = normalTex.sample(s, texcoord).xyz * 2.0 - 1.0;
+  if (dot(mapN.xy, mapN.xy) < 0.0002)
+    return N;
   float3 dp1  = dfdx(pos);
   float3 dp2  = dfdy(pos);
   float2 duv1 = dfdx(texcoord);
@@ -449,7 +482,11 @@ float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> nor
   float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
   float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
 
-  float invmax = rsqrt(max(dot(T, T), dot(B, B)));
-  float3x3 TBN = float3x3(T * invmax, B * invmax, N);
-  return normalize(TBN * mapN);
+  float maxLen = max(dot(T, T), dot(B, B));
+  if (maxLen < 1e-8)
+    return N;
+  float invmax = rsqrt(maxLen);
+  T *= invmax;
+  B *= invmax;
+  return normalize(T * mapN.x + B * mapN.y + N * mapN.z);
 }
