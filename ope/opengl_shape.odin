@@ -15,6 +15,11 @@ OpenGLCube :: struct {
 	vao: u32,
 }
 
+OpenGLMesh :: struct {
+	vao:         u32,
+	index_count: i32,
+}
+
 opengl_init_triangle :: proc() -> OpenGLTriangle {
 	triangle: OpenGLTriangle
 
@@ -49,6 +54,19 @@ opengl_init_cube :: proc() -> OpenGLCube {
 	}
 
 	return cube
+}
+
+opengl_init_mesh :: proc(vertices: []Vertex, indices: []u32) -> OpenGLMesh {
+	mesh: OpenGLMesh
+
+	if ope_context.backend == .OpenGL {
+		mesh.vao = create_buffers_with_indices_dsa(vertices, indices)
+	} else {
+		mesh.vao = create_buffers_with_indices(vertices, indices)
+	}
+	mesh.index_count = i32(len(indices))
+
+	return mesh
 }
 
 gl_set_uniforms :: proc(
@@ -186,6 +204,36 @@ opengl_draw_cube :: proc(
 
 	gl.BindVertexArray(cube.vao)
 	gl.DrawElements(gl.TRIANGLES, 36, gl.UNSIGNED_INT, nil)
+}
+
+opengl_draw_mesh :: proc(
+	mesh: ^OpenGLMesh,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: OpenGLTexture,
+	specular: OpenGLTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+	emissive: f32,
+) {
+	gl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
+
+	gl.BindVertexArray(mesh.vao)
+	gl.DrawElements(gl.TRIANGLES, mesh.index_count, gl.UNSIGNED_INT, nil)
 }
 
 opengl_create_skybox :: proc(paths: [6]cstring) {

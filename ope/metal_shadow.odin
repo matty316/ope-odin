@@ -90,7 +90,7 @@ mtl_begin_render_point_shadow :: proc(light_index: i32, face: i32, size: i32) {
 
 	// Metal top-down UV convention (up = +Y for side faces) + left-handed Z slices
 	dirs := [6][3]f32{{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, -1}, {0, 0, 1}}
-	ups := [6][3]f32{{0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}}
+	ups := [6][3]f32{{0, 1, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, 1, 0}}
 
 	view := linalg.matrix4_look_at_f32(light_pos, light_pos + dirs[face], ups[face])
 	mtl_context.point_shadow_mat = proj * view

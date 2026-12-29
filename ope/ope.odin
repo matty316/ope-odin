@@ -337,6 +337,10 @@ destroy_shape :: proc(shape: ^Shape) {
 			cube := &s.(VkCube)
 			vk_destroy_buffer(vk_context.allocator, &cube.vertex_buffer)
 			vk_destroy_buffer(vk_context.allocator, &cube.index_buffer)
+		case Mesh:
+			mesh := &s.(VkMesh)
+			vk_destroy_buffer(vk_context.allocator, &mesh.vertex_buffer)
+			vk_destroy_buffer(vk_context.allocator, &mesh.index_buffer)
 		}
 	case .Metal:
 	// ...

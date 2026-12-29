@@ -20,6 +20,13 @@ VkCube :: struct {
 	index_count:   u32,
 }
 
+VkMesh :: struct {
+	vertex_buffer: AllocatedBuffer,
+	index_buffer:  AllocatedBuffer,
+	index_count:   u32,
+}
+
+
 allocate_vertex_buffer :: proc(vertices: []Vertex) -> AllocatedBuffer {
 	size := vk.DeviceSize(size_of(Vertex) * len(vertices))
 	return upload_gpu_buffer(raw_data(vertices), size, {.VERTEX_BUFFER})
@@ -50,6 +57,14 @@ vk_init_cube :: proc() -> VkCube {
 		vertex_buffer = allocate_vertex_buffer(cube_vertices),
 		index_buffer = allocate_index_buffer(cube_indices),
 		index_count = u32(len(cube_indices)),
+	}
+}
+
+vk_init_mesh :: proc(vertices: []Vertex, indices: []u32) -> VkMesh {
+	return VkMesh {
+		vertex_buffer = allocate_vertex_buffer(vertices),
+		index_buffer = allocate_index_buffer(indices),
+		index_count = u32(len(indices)),
 	}
 }
 
@@ -272,4 +287,37 @@ vk_draw_cube :: proc(
 	vk.CmdBindVertexBuffers(cmd, 0, 1, &cube.vertex_buffer.buffer, &offsets[0])
 	vk.CmdBindIndexBuffer(cmd, cube.index_buffer.buffer, 0, .UINT32)
 	vk.CmdDrawIndexed(cmd, cube.index_count, 1, 0, 0, 0)
+}
+
+vk_draw_mesh :: proc(
+	mesh: ^VkMesh,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: VkTexture,
+	specular: VkTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+	emissive: f32,
+) {
+	if shadow_cmd, ok := vk_draw_shadow_common(position, rotation, angle, scale); ok {
+		offsets := [1]vk.DeviceSize{0}
+		vk.CmdBindVertexBuffers(shadow_cmd, 0, 1, &mesh.vertex_buffer.buffer, &offsets[0])
+		vk.CmdBindIndexBuffer(shadow_cmd, mesh.index_buffer.buffer, 0, .UINT32)
+		vk.CmdDrawIndexed(shadow_cmd, mesh.index_count, 1, 0, 0, 0)
+		return
+	}
+
+	if !vk_context.data.frame_active do return
+	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
+
+	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
+	vk_bind_material_textures(cmd, diffuse, specular)
+
+	offsets := [1]vk.DeviceSize{0}
+	vk.CmdBindVertexBuffers(cmd, 0, 1, &mesh.vertex_buffer.buffer, &offsets[0])
+	vk.CmdBindIndexBuffer(cmd, mesh.index_buffer.buffer, 0, .UINT32)
+	vk.CmdDrawIndexed(cmd, mesh.index_count, 1, 0, 0, 0)
 }

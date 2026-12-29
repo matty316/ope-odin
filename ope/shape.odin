@@ -7,7 +7,9 @@ Shape :: union {
 	Triangle,
 	Quad,
 	Cube,
+	Mesh,
 }
+
 when ODIN_OS == .Darwin {
 	Triangle :: union {
 		OpenGLTriangle,
@@ -20,6 +22,7 @@ when ODIN_OS == .Darwin {
 		VkTriangle,
 	}
 }
+
 when ODIN_OS == .Darwin {
 	Quad :: union {
 		OpenGLQuad,
@@ -43,6 +46,19 @@ when ODIN_OS == .Darwin {
 	Cube :: union {
 		OpenGLCube,
 		VkCube,
+	}
+}
+
+when ODIN_OS == .Darwin {
+	Mesh :: union {
+		OpenGLMesh,
+		VkMesh,
+		MetalMesh,
+	}
+} else {
+	Mesh :: union {
+		OpenGLMesh,
+		VulkanMesh,
 	}
 }
 
@@ -89,6 +105,22 @@ create_cube :: proc() -> Shape {
 		}
 	}
 	return cube
+}
+
+create_mesh :: proc(vertices: []Vertex, indices: []u32) -> Shape {
+	mesh: Mesh
+	switch ope_context.backend {
+	case .OpenGL, .OpenGL3:
+		mesh = opengl_init_mesh(vertices, indices)
+	case .Vulkan:
+		mesh = vk_init_mesh(vertices, indices)
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			mesh = metal_init_mesh(vertices, indices)
+		}
+	}
+
+	return mesh
 }
 
 draw_shape :: proc(
@@ -158,6 +190,21 @@ draw_shape :: proc(
 				shininess,
 				emissive,
 			)
+		case Mesh:
+			mesh: OpenGLMesh = s.(OpenGLMesh)
+			opengl_draw_mesh(
+				&mesh,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				diffuse.(OpenGLTexture),
+				specular.(OpenGLTexture),
+				color,
+				tiling,
+				shininess,
+				emissive,
+			)
 		}
 	case .Vulkan:
 		if (vk_context.data.rendering_shadow || vk_context.data.rendering_point_shadow) &&
@@ -211,7 +258,21 @@ draw_shape :: proc(
 				shininess,
 				emissive,
 			)
-
+		case Mesh:
+			mesh: VkMesh = s.(VkMesh)
+			vk_draw_mesh(
+				&mesh,
+				position,
+				rotation,
+				angle_radians,
+				scale,
+				diffuse.(VkTexture),
+				specular.(VkTexture),
+				color,
+				tiling,
+				shininess,
+				emissive,
+			)
 		}
 	case .Metal:
 		when ODIN_OS == .Darwin {
@@ -265,6 +326,21 @@ draw_shape :: proc(
 					shininess,
 					emissive,
 				)
+			case Mesh:
+				mesh: MetalMesh = s.(MetalMesh)
+				metal_draw_mesh(
+					&mesh,
+					position,
+					rotation,
+					angle_radians,
+					scale,
+					diffuse.(MetalTexture),
+					specular.(MetalTexture),
+					color,
+					tiling,
+					shininess,
+					emissive,
+				)
 			}
 		}
 	}
@@ -276,6 +352,20 @@ draw_floor :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, til
 		position = {0, -0.5, 0},
 		rotation = {1, 0, 0},
 		angle = -90,
+		scale = scale,
+		diffuse = diffuse,
+		specular = specular,
+		tiling = tiling,
+		emissive = 0,
+	)
+}
+
+draw_ceiling :: proc(diffuse: Texture, specular: Texture, scale: [3]f32 = 100, tiling: f32 = 32) {
+	draw_shape(
+		&ope_context.floor,
+		position = {0, 10, 0},
+		rotation = {1, 0, 0},
+		angle = 90,
 		scale = scale,
 		diffuse = diffuse,
 		specular = specular,

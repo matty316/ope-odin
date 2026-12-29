@@ -2,6 +2,7 @@
 package ope
 
 import "core:math/linalg"
+import ns "core:sys/darwin/Foundation"
 import mtl "vendor:darwin/Metal"
 
 MetalTriangle :: struct {
@@ -17,6 +18,13 @@ MetalCube :: struct {
 	vertex_buffer: ^mtl.Buffer,
 	index_buffer:  ^mtl.Buffer,
 }
+
+MetalMesh :: struct {
+	vertex_buffer: ^mtl.Buffer,
+	index_buffer:  ^mtl.Buffer,
+	index_count:   ns.UInteger,
+}
+
 
 metal_init_triangle :: proc() -> MetalTriangle {
 	triangle: MetalTriangle
@@ -55,6 +63,17 @@ metal_init_cube :: proc() -> MetalCube {
 	)
 
 	return cube
+}
+
+metal_init_mesh :: proc(vertices: []Vertex, indices: []u32) -> MetalMesh {
+	mesh: MetalMesh
+
+	mesh.vertex_buffer = mtl_context.device->newBufferWithSlice(vertices[:], {.StorageModeManaged})
+	mesh.index_buffer = mtl_context.device->newBufferWithSlice(indices[:], {.StorageModeManaged})
+
+	mesh.index_count = ns.UInteger(len(indices))
+
+	return mesh
 }
 
 mtl_set_uniforms :: proc(
@@ -234,6 +253,42 @@ metal_draw_cube :: proc(
 		36,
 		.UInt32,
 		cube.index_buffer,
+		0,
+	)
+}
+
+metal_draw_mesh :: proc(
+	mesh: ^MetalMesh,
+	position: [3]f32,
+	rotation: [3]f32,
+	angle: f32,
+	scale: [3]f32,
+	diffuse: MetalTexture,
+	specular: MetalTexture,
+	color: Color,
+	tiling: f32,
+	shininess: f32,
+	emissive: f32,
+) {
+	mtl_set_uniforms(
+		position,
+		rotation,
+		angle,
+		scale,
+		diffuse,
+		specular,
+		color,
+		tiling,
+		shininess,
+		emissive,
+	)
+
+	mtl_context.render_command_encoder->setVertexBuffer(mesh.vertex_buffer, 0, 0)
+	mtl_context.render_command_encoder->drawIndexedPrimitives(
+		.Triangle,
+		mesh.index_count,
+		.UInt32,
+		mesh.index_buffer,
 		0,
 	)
 }

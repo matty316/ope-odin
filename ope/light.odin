@@ -40,7 +40,7 @@ add_point_light :: proc(
 	ambient: [3]f32 = {0.05, 0.05, 0.05},
 	diffuse: [3]f32 = {0.8, 0.8, 0.8},
 	specular: [3]f32 = {1, 1, 1},
-	attenuation: [3]f32 = {1, 0.09, 0.032},
+	attenuation: [3]f32 = {1, 0.022, 0.019},
 ) {
 	assert(ope_context.num_of_point_lights < MAX_POINT_LIGHTS, "ope, thats too many point lights")
 	light := PointLight{position, ambient, diffuse, specular, attenuation}
