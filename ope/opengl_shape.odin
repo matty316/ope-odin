@@ -76,6 +76,7 @@ gl_set_uniforms :: proc(
 	scale: [3]f32,
 	diffuse: OpenGLTexture,
 	specular: OpenGLTexture,
+	normal: OpenGLTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -105,12 +106,16 @@ gl_set_uniforms :: proc(
 	if ope_context.backend == .OpenGL {
 		gl.BindTextureUnit(0, diffuse.id)
 		gl.BindTextureUnit(1, specular.id)
+		gl.BindTextureUnit(7, normal.id)
 	} else {
 		gl.ActiveTexture(gl.TEXTURE0)
 		gl.BindTexture(gl.TEXTURE_2D, diffuse.id)
 
 		gl.ActiveTexture(gl.TEXTURE1)
 		gl.BindTexture(gl.TEXTURE_2D, specular.id)
+
+		gl.ActiveTexture(gl.TEXTURE7)
+		gl.BindTexture(gl.TEXTURE_2D, normal.id)
 	}
 
 	set_float(gl_context.shader_program, "emissive", emissive)
@@ -124,6 +129,7 @@ opengl_draw_triangle :: proc(
 	scale: [3]f32,
 	diffuse: OpenGLTexture,
 	specular: OpenGLTexture,
+	normal: OpenGLTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -136,6 +142,7 @@ opengl_draw_triangle :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -154,6 +161,7 @@ opengl_draw_quad :: proc(
 	scale: [3]f32,
 	diffuse: OpenGLTexture,
 	specular: OpenGLTexture,
+	normal: OpenGLTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -166,6 +174,7 @@ opengl_draw_quad :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -184,6 +193,7 @@ opengl_draw_cube :: proc(
 	scale: [3]f32,
 	diffuse: OpenGLTexture,
 	specular: OpenGLTexture,
+	normal: OpenGLTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -196,6 +206,7 @@ opengl_draw_cube :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,
@@ -214,6 +225,7 @@ opengl_draw_mesh :: proc(
 	scale: [3]f32,
 	diffuse: OpenGLTexture,
 	specular: OpenGLTexture,
+	normal: OpenGLTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -226,6 +238,7 @@ opengl_draw_mesh :: proc(
 		scale,
 		diffuse,
 		specular,
+		normal,
 		color,
 		tiling,
 		shininess,

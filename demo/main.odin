@@ -7,6 +7,7 @@ diffuse: ope.Texture
 specular: ope.Texture
 floor_diff: ope.Texture
 floor_spec: ope.Texture
+floor_norm: ope.Texture
 mesh: ope.Shape
 
 HEIGHT :: 7
@@ -19,13 +20,14 @@ LIGHT_POS: [][3]f32 : {
 
 main :: proc() {
 	// ope.init_auto("ope window", 1280, 720, false) // auto picks backend based os. apple == .Metal, everything else == .Vulkan
-	ope.init("ope window", 1280, 720, false, .Vulkan) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
+	ope.init("ope window", 1280, 720, false, .OpenGL3) // .OpenGL3 == OpenGL 3.3, .OpenGL == OpenGL 4.6, .Metal == Metal, .Vulkan == Vulkan
 
 	shape = ope.create_cube()
 	diffuse = ope.load_texture("../textures/container2.png")
 	specular = ope.load_texture("../textures/container2_specular.png")
-	floor_diff = ope.load_texture("../textures/Mosaic_BaseColor.png")
-	floor_spec = ope.load_texture("../textures/Mosaic_Metallic.png")
+	floor_diff = ope.load_texture("../textures/BrokenTile_BaseColor.png")
+	floor_spec = ope.load_texture("../textures/BrokenTile_Metallic.png")
+	floor_norm = ope.load_texture("../textures/BrokenTile_Normal.png")
 
 	vertices, indices := generate_sphere()
 	mesh = ope.create_mesh(vertices[:], indices[:])
@@ -87,7 +89,7 @@ render_scene :: proc() {
 		specular = specular,
 	)
 	ope.draw_shape(&mesh, position = {5, 1, -3}, scale = 1, color = ope.RED)
-	ope.draw_ceiling(floor_diff, floor_spec, height = HEIGHT)
-	ope.draw_walls(floor_diff, floor_spec)
-	ope.draw_floor(floor_diff, floor_spec)
+	ope.draw_ceiling(floor_diff, floor_spec, floor_norm, height = HEIGHT)
+	ope.draw_walls(floor_diff, floor_spec, floor_norm)
+	ope.draw_floor(floor_diff, floor_spec, floor_norm)
 }

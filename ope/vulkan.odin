@@ -405,7 +405,7 @@ create_descriptors_and_ubos :: proc(init: ^Init, data: ^RenderData) -> (ok: bool
 	}
 
 	// 2. Set 1 Layout: diffuse (0) + specular (1)
-	mat_bindings := [2]vk.DescriptorSetLayoutBinding {
+	mat_bindings := [3]vk.DescriptorSetLayoutBinding {
 		{
 			binding = 0,
 			descriptorType = .COMBINED_IMAGE_SAMPLER,
@@ -418,10 +418,16 @@ create_descriptors_and_ubos :: proc(init: ^Init, data: ^RenderData) -> (ok: bool
 			descriptorCount = 1,
 			stageFlags = {.FRAGMENT},
 		},
+		{
+			binding = 2,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			descriptorCount = 1,
+			stageFlags = {.FRAGMENT},
+		},
 	}
 	mat_layout_info := vk.DescriptorSetLayoutCreateInfo {
 		sType        = .DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-		bindingCount = 2,
+		bindingCount = 3,
 		pBindings    = &mat_bindings[0],
 	}
 	if res := vk.CreateDescriptorSetLayout(dev, &mat_layout_info, nil, &data.material_set_layout);

@@ -111,7 +111,7 @@ vk_push_object_data :: proc(
 	)
 }
 
-vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTexture) {
+vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular, normal: VkTexture) {
 	data := &vk_context.data
 	pool := data.frame_desc_pools[data.current_frame]
 
@@ -124,7 +124,7 @@ vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTe
 	mat_set: vk.DescriptorSet
 	assert(vk.AllocateDescriptorSets(vk_device(), &alloc_info, &mat_set) == .SUCCESS)
 
-	img_infos := [2]vk.DescriptorImageInfo {
+	img_infos := [3]vk.DescriptorImageInfo {
 		{
 			sampler = diffuse.sampler,
 			imageView = diffuse.img.view,
@@ -135,9 +135,14 @@ vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTe
 			imageView = specular.img.view,
 			imageLayout = .SHADER_READ_ONLY_OPTIMAL,
 		},
+		{
+			sampler = normal.sampler,
+			imageView = normal.img.view,
+			imageLayout = .SHADER_READ_ONLY_OPTIMAL,
+		},
 	}
 
-	writes := [2]vk.WriteDescriptorSet {
+	writes := [3]vk.WriteDescriptorSet {
 		{
 			sType = .WRITE_DESCRIPTOR_SET,
 			dstSet = mat_set,
@@ -154,8 +159,16 @@ vk_bind_material_textures :: proc(cmd: vk.CommandBuffer, diffuse, specular: VkTe
 			descriptorType = .COMBINED_IMAGE_SAMPLER,
 			pImageInfo = &img_infos[1],
 		},
+		{
+			sType = .WRITE_DESCRIPTOR_SET,
+			dstSet = mat_set,
+			dstBinding = 2,
+			descriptorCount = 1,
+			descriptorType = .COMBINED_IMAGE_SAMPLER,
+			pImageInfo = &img_infos[2],
+		},
 	}
-	vk.UpdateDescriptorSets(vk_device(), 2, &writes[0], 0, nil)
+	vk.UpdateDescriptorSets(vk_device(), 3, &writes[0], 0, nil)
 	vk.CmdBindDescriptorSets(cmd, .GRAPHICS, data.pipeline_layout, 1, 1, &mat_set, 0, nil)
 }
 
@@ -200,6 +213,7 @@ vk_draw_triangle :: proc(
 	scale: [3]f32,
 	diffuse: VkTexture,
 	specular: VkTexture,
+	normal: VkTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -216,7 +230,7 @@ vk_draw_triangle :: proc(
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
 	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
-	vk_bind_material_textures(cmd, diffuse, specular)
+	vk_bind_material_textures(cmd, diffuse, specular, normal)
 
 	offsets := [1]vk.DeviceSize{0}
 	vk.CmdBindVertexBuffers(cmd, 0, 1, &triangle.vertex_buffer.buffer, &offsets[0])
@@ -231,6 +245,7 @@ vk_draw_quad :: proc(
 	scale: [3]f32,
 	diffuse: VkTexture,
 	specular: VkTexture,
+	normal: VkTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -248,7 +263,7 @@ vk_draw_quad :: proc(
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
 	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
-	vk_bind_material_textures(cmd, diffuse, specular)
+	vk_bind_material_textures(cmd, diffuse, specular, normal)
 
 	offsets := [1]vk.DeviceSize{0}
 	vk.CmdBindVertexBuffers(cmd, 0, 1, &quad.vertex_buffer.buffer, &offsets[0])
@@ -264,6 +279,7 @@ vk_draw_cube :: proc(
 	scale: [3]f32,
 	diffuse: VkTexture,
 	specular: VkTexture,
+	normal: VkTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -281,7 +297,7 @@ vk_draw_cube :: proc(
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
 	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
-	vk_bind_material_textures(cmd, diffuse, specular)
+	vk_bind_material_textures(cmd, diffuse, specular, normal)
 
 	offsets := [1]vk.DeviceSize{0}
 	vk.CmdBindVertexBuffers(cmd, 0, 1, &cube.vertex_buffer.buffer, &offsets[0])
@@ -297,6 +313,7 @@ vk_draw_mesh :: proc(
 	scale: [3]f32,
 	diffuse: VkTexture,
 	specular: VkTexture,
+	normal: VkTexture,
 	color: Color,
 	tiling: f32,
 	shininess: f32,
@@ -314,7 +331,7 @@ vk_draw_mesh :: proc(
 	cmd := vk_context.data.command_buffers[vk_context.data.current_image_index]
 
 	vk_push_object_data(cmd, position, rotation, angle, scale, color, tiling, shininess, emissive)
-	vk_bind_material_textures(cmd, diffuse, specular)
+	vk_bind_material_textures(cmd, diffuse, specular, normal)
 
 	offsets := [1]vk.DeviceSize{0}
 	vk.CmdBindVertexBuffers(cmd, 0, 1, &mesh.vertex_buffer.buffer, &offsets[0])

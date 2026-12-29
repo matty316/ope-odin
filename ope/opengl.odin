@@ -193,6 +193,7 @@ opengl_begin_drawing :: proc() {
 	set_mat4(gl_context.shader_program, "light_space_mat", &gl_context.light_space_mat)
 	set_int(gl_context.shader_program, "diffuseSampler", 0)
 	set_int(gl_context.shader_program, "specularSampler", 1)
+	set_int(gl_context.shader_program, "normalSampler", 7)
 	set_int(gl_context.shader_program, "shadowMap", 2)
 	set_float(gl_context.shader_program, "point_far_plane", POINT_SHADOW_FAR)
 

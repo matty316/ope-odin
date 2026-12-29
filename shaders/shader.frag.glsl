@@ -27,6 +27,7 @@ in vec4 frag_pos_light_space;
 
 uniform sampler2D diffuseSampler;
 uniform sampler2D specularSampler;
+uniform sampler2D normalSampler;
 uniform sampler2D shadowMap;
 uniform samplerCube pointShadowMaps[MAX_POINT_LIGHTS];
 uniform float point_far_plane;
@@ -44,13 +45,14 @@ vec3 calcDirLight(DirLight light, vec3 normal, vec3 viewDir, vec3 diffTexture, v
 vec3 calcPointLight(PointLight light, vec3 normal, vec3 fragPos, vec3 viewDir, vec3 diffTexture, vec3 specTexture, int index);
 float dirShadow(vec4 fragPosLightSpace, DirLight light);
 float pointShadow(vec3 fragPos, PointLight light, int index);
+vec3 perturbNormal(vec3 N, vec3 pos, vec2 texcoord);
 
 void main() {
   vec3 result;
   if (emissive > 0.0) {
     result = color.rgb * emissive;
   } else {
-    vec3 norm = normalize(normal);
+    vec3 norm = perturbNormal(normalize(normal), frag_pos, uv * tiling);
     vec3 viewDir = normalize(view_pos - frag_pos);
 
     vec3 diffTexture = vec3(texture(diffuseSampler, uv * tiling));
@@ -167,4 +169,21 @@ float pointShadow(vec3 fragPos, PointLight light, int index) {
   float closestDepth = samplePointShadowMap(index, fragToLight) * point_far_plane;
   float bias = 0.05;
   return (currentDepth - bias) > closestDepth ? 1.0 : 0.0;
+}
+
+vec3 perturbNormal(vec3 N, vec3 pos, vec2 texcoord) {
+  vec3 mapN = texture(normalSampler, texcoord).xyz * 2.0 - 1.0;
+  vec3 dp1 = dFdx(pos);
+  vec3 dp2 = dFdy(pos);
+  vec2 duv1 = dFdx(texcoord);
+  vec2 duv2 = dFdy(texcoord);
+
+  vec3 dp2perp = cross(dp2, N);
+  vec3 dp1perp = cross(N, dp1);
+  vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+  float invmax = inversesqrt(max(dot(T, T), dot(B, B)));
+  mat3 TBN = mat3(T * invmax, B * invmax, N);
+  return normalize(TBN * mapN);
 }

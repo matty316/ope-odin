@@ -101,6 +101,8 @@ float3 calcPointLight(PointLight light,
                       float farPlane,
                       depthcube<float> shadowCube);
 
+float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> normalTex, sampler s);
+
 vertex_out vertex vertex_main(VertexIn in [[stage_in]],
                               constant VertexUniforms& uniforms [[buffer(11)]]) {
     vertex_out out;
@@ -120,6 +122,7 @@ vertex_out vertex vertex_main(VertexIn in [[stage_in]],
 FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
                                    texture2d<float> diffuseTexture [[texture(0)]],
                                    texture2d<float> specularTexture [[texture(1)]],
+                                   texture2d<float> normalTexture [[texture(7)]],
                                    depth2d<float> shadowMap [[texture(2)]],
                                    array<depthcube<float>, MAX_POINT_LIGHTS> pointShadowMaps [[texture(3)]],
                                    sampler shadowSampler [[sampler(1)]],
@@ -136,7 +139,7 @@ FragmentOut fragment fragment_main(vertex_out in [[stage_in]],
     const float3 diffuseSample = float3(diffuseTexture.sample(textureSampler, in.uv * uniforms.tiling));
     const float3 specularSample = float3(specularTexture.sample(textureSampler, in.uv * uniforms.tiling));
 
-    float3 norm = normalize(in.normal);
+    float3 norm = perturbNormal(normalize(in.normal), in.fragPos, in.uv * uniforms.tiling, normalTexture, textureSampler);
     float3 viewDir = normalize(float3(uniforms.viewPos) - in.fragPos);
 
     result = calcDirLight(
@@ -429,4 +432,21 @@ fragment float4 bloom_composite(FullscreenOut in [[stage_in]],
     hdrColor += bloomColor * uniforms.bloomIntensity;
     float3 mapped = float3(1.0, 1.0, 1.0) - exp(-hdrColor * uniforms.exposure);
     return float4(mapped, 1.0);
+}
+
+float3 perturbNormal(float3 N, float3 pos, float2 texcoord, texture2d<float> normalTex, sampler s) {
+  float3 mapN = normalTex.sample(s, texcoord).xyz * 2.0 - 1.0;
+  float3 dp1  = dfdx(pos);
+  float3 dp2  = dfdy(pos);
+  float2 duv1 = dfdx(texcoord);
+  float2 duv2 = dfdy(texcoord);
+
+  float3 dp2perp = cross(dp2, N);
+  float3 dp1perp = cross(N, dp1);
+  float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+  float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+  float invmax = rsqrt(max(dot(T, T), dot(B, B)));
+  float3x3 TBN = float3x3(T * invmax, B * invmax, N);
+  return normalize(TBN * mapN);
 }

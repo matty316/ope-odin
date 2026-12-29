@@ -21,6 +21,7 @@ OpeContext :: struct {
 	backend:             Backend,
 	white_texture:       Texture,
 	black_texture:       Texture,
+	normal_texture:      Texture,
 	floor:               Shape,
 	window:              ^sdl.Window,
 	should_close:        bool,
@@ -84,6 +85,7 @@ init :: proc(title: cstring, w, h: i32, fullscreen: bool, backend: Backend) {
 
 	ope_context.white_texture = load_texture("../textures/white.png")
 	ope_context.black_texture = load_texture("../textures/black.png")
+	ope_context.normal_texture = load_texture("../textures/normal.png")
 	ope_context.floor = create_quad()
 }
 
@@ -176,6 +178,7 @@ end_drawing :: proc() {
 cleanup :: proc() {
 	destroy_texture(&ope_context.white_texture)
 	destroy_texture(&ope_context.black_texture)
+	destroy_texture(&ope_context.normal_texture)
 	destroy_shape(&ope_context.floor)
 
 	switch ope_context.backend {

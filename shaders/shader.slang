@@ -51,6 +51,9 @@ Sampler2D diffuseSampler;
 [[vk::binding(1, 1)]]
 Sampler2D specularSampler;
 
+[[vk::binding(2, 1)]]
+Sampler2D normalSampler;
+
 [[vk::push_constant]]
 ObjectPushConstants pc;
 
@@ -161,6 +164,24 @@ struct FragOutput {
     float4 brightColor : SV_Target1;
 };
 
+float3 perturbNormal(float3 N, float3 V, float2 texcoord) {
+    float3 mapN = normalSampler.Sample(texcoord).xyz * 2.0 - 1.0;
+    float3 dp1  = ddx(V);
+    float3 dp2  = ddy(V);
+    float2 duv1 = ddx(texcoord);
+    float2 duv2 = ddy(texcoord);
+
+    float3 dp2perp = cross(dp2, N);
+    float3 dp1perp = cross(N, dp1);
+    float3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    float3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+
+    float invmax = rsqrt(max(dot(T, T), dot(B, B)));
+    float3x3 TBN = float3x3(T * invmax, B * invmax, N);
+    return normalize(mul(mapN, TBN));
+}
+
+
 [shader("fragment")]
 FragOutput fragMain(VSOutput input) {
     FragOutput output;
@@ -169,7 +190,7 @@ FragOutput fragMain(VSOutput input) {
     if (pc.emissive > 0.0) {
         result = pc.color.rgb * pc.emissive;
     } else {
-        float3 norm = normalize(input.normal);
+        float3 norm = perturbNormal(normalize(input.normal), input.frag_pos, input.uv * pc.tiling);
         float3 viewDir = normalize(scene.view_pos - input.frag_pos);
 
         float3 diffTexture = diffuseSampler.Sample(input.uv * pc.tiling).rgb;
