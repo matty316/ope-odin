@@ -78,6 +78,13 @@ RenderData :: struct {
 	downsample_pipeline:     vk.Pipeline,
 	upsample_pipeline:       vk.Pipeline,
 	composite_pipeline:      vk.Pipeline,
+	text_set_layout:         vk.DescriptorSetLayout,
+	text_pipeline_layout:    vk.PipelineLayout,
+	text_pipeline:           vk.Pipeline,
+	text_vertex_buffers:     [MAX_FRAMES_IN_FLIGHT]AllocatedBuffer,
+	text_index_buffers:      [MAX_FRAMES_IN_FLIGHT]AllocatedBuffer,
+	text_vertex_offset:      int,
+	text_index_offset:       int,
 }
 
 VkContext :: struct {
@@ -1018,6 +1025,15 @@ vulkan_cleanup :: proc() {
 	vk.DestroyPipelineLayout(init.device.vk_device, data.bloom_pipeline_layout, nil)
 	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.bloom_set_layout, nil)
 
+	// Destroy text resources
+	vk.DestroyPipeline(init.device.vk_device, data.text_pipeline, nil)
+	vk.DestroyPipelineLayout(init.device.vk_device, data.text_pipeline_layout, nil)
+	vk.DestroyDescriptorSetLayout(init.device.vk_device, data.text_set_layout, nil)
+	for i in 0 ..< MAX_FRAMES_IN_FLIGHT {
+		vk_destroy_buffer(vk_context.allocator, &data.text_vertex_buffers[i])
+		vk_destroy_buffer(vk_context.allocator, &data.text_index_buffers[i])
+	}
+
 	// Destroy shadow resources
 	vk.DestroySampler(init.device.vk_device, data.shadow_sampler, nil)
 	vk_destroy_image(&data.shadow_depth_image)
@@ -1080,6 +1096,7 @@ init_vulkan :: proc(window: ^sdl.Window) -> (ok: bool) {
 	if !create_command_pool(vk_init, vk_render_data) {return}
 	if !create_shadow_pipelines(vk_init, vk_render_data) {return}
 	if !create_bloom_pipelines(vk_init, vk_render_data) {return}
+	if !vk_create_text_resources(vk_init, vk_render_data) {return}
 	if !create_command_buffers(vk_init, vk_render_data) {return}
 	if !create_sync_objects(vk_init, vk_render_data) {return}
 	return true
@@ -1090,6 +1107,9 @@ vulkan_begin_drawing :: proc() {
 	ope_context.delta_time =
 		f32(now - ope_context.last_counter) / f32(sdl.GetPerformanceFrequency())
 	ope_context.last_counter = now
+
+	vk_context.data.text_index_offset = 0
+	vk_context.data.text_vertex_offset = 0
 
 	process_inputs()
 
@@ -1660,6 +1680,10 @@ vulkan_end_drawing :: proc() {
 			&cpc,
 		)
 		vk.CmdDraw(cmd, 3, 1, 0, 0)
+
+		data.frame_active = true
+		flush_text_batch()
+		data.frame_active = false
 
 		vk.CmdEndRendering(cmd)
 		vk_transition_image(

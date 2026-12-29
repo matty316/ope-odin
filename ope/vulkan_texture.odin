@@ -435,3 +435,38 @@ vk_destroy_texture :: proc(tex: ^VkTexture) {
 	vk_destroy_image(&tex.img)
 	tex^ = {}
 }
+
+vk_create_r8_texture :: proc(w, h: i32, pixels: []u8) -> VkTexture {
+	byte_size := vk.DeviceSize(w * h)
+	staging, res := vk_create_buffer(
+		byte_size,
+		{.TRANSFER_SRC},
+		{.HOST_ACCESS_SEQUENTIAL_WRITE, .MAPPED},
+	)
+	assert(res == .SUCCESS)
+	defer vk_destroy_buffer(vk_context.allocator, &staging)
+	mem.copy(staging.info.pMappedData, raw_data(pixels), int(byte_size))
+
+	img := vk_create_image(u32(w), u32(h), .R8_UNORM, {.TRANSFER_DST, .SAMPLED})
+
+	R8Payload :: struct {
+		src:  vk.Buffer,
+		dst:  vk.Image,
+		w, h: i32,
+	}
+	payload := R8Payload{staging.buffer, img.image, w, h}
+
+	immediate_submit(&payload, proc(cmd: vk.CommandBuffer, ptr: rawptr) {
+		p := cast(^R8Payload)ptr
+		vk_transition_image(cmd, p.dst, .UNDEFINED, .TRANSFER_DST_OPTIMAL)
+
+		region := vk.BufferImageCopy {
+			imageSubresource = {aspectMask = {.COLOR}, layerCount = 1},
+			imageExtent = {u32(p.w), u32(p.h), 1},
+		}
+		vk.CmdCopyBufferToImage(cmd, p.src, p.dst, .TRANSFER_DST_OPTIMAL, 1, &region)
+		vk_transition_image(cmd, p.dst, .TRANSFER_DST_OPTIMAL, .SHADER_READ_ONLY_OPTIMAL)
+	})
+
+	return VkTexture{img = img, sampler = vk_create_sampler(.CLAMP_TO_EDGE, 1.0, false)}
+}

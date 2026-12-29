@@ -33,6 +33,10 @@ OpenGLContext :: struct {
 	upsample_program:       u32,
 	composite_program:      u32,
 	fullscreen_vao:         u32,
+	text_program:           u32,
+	text_vao:               u32,
+	text_vbo:               u32,
+	text_ebo:               u32,
 }
 
 gl_context: OpenGLContext
@@ -144,6 +148,40 @@ init_opengl :: proc() -> bool {
 	set_int(gl_context.composite_program, "bloomBlur", 1)
 
 	gl.GenVertexArrays(1, &gl_context.fullscreen_vao)
+
+	text_ok: bool
+	gl_context.text_program, text_ok = gl.load_shaders_source(
+		string(#load("../shaders/text.vert.glsl")),
+		string(#load("../shaders/text.frag.glsl")),
+	)
+	assert(text_ok)
+	gl.UseProgram(gl_context.text_program)
+	set_int(gl_context.text_program, "fontAtlas", 0)
+
+	gl.GenVertexArrays(1, &gl_context.text_vao)
+	gl.GenBuffers(1, &gl_context.text_vbo)
+	gl.GenBuffers(1, &gl_context.text_ebo)
+
+	gl.BindVertexArray(gl_context.text_vao)
+	gl.BindBuffer(gl.ARRAY_BUFFER, gl_context.text_vbo)
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl_context.text_ebo)
+
+	// pos (vec2), uv (vec2), color (vec4)
+	gl.EnableVertexAttribArray(0)
+	gl.VertexAttribPointer(0, 2, gl.FLOAT, false, size_of(TextVertex), offset_of(TextVertex, pos))
+	gl.EnableVertexAttribArray(1)
+	gl.VertexAttribPointer(1, 2, gl.FLOAT, false, size_of(TextVertex), offset_of(TextVertex, uv))
+	gl.EnableVertexAttribArray(2)
+	gl.VertexAttribPointer(
+		2,
+		4,
+		gl.FLOAT,
+		false,
+		size_of(TextVertex),
+		offset_of(TextVertex, color),
+	)
+	gl.BindVertexArray(0)
+
 
 	gl.UseProgram(gl_context.shader_program)
 
@@ -279,6 +317,8 @@ opengl_end_drawing :: proc() {
 		gl.BindTexture(gl.TEXTURE_2D, gl_context.bloom_mip_tex[0])
 		gl.DrawArrays(gl.TRIANGLES, 0, 3)
 
+		opengl_flush_text_batch()
+
 		gl.ActiveTexture(gl.TEXTURE0)
 		gl.Enable(gl.DEPTH_TEST)
 		gl.Enable(gl.CULL_FACE)
@@ -397,4 +437,48 @@ set_vec4 :: proc(program: u32, name: cstring, value: [4]f32) {
 
 set_mat4 :: proc(program: u32, name: cstring, mat: ^matrix[4, 4]f32) {
 	gl.UniformMatrix4fv(gl.GetUniformLocation(program, name), 1, false, &mat[0, 0])
+}
+
+opengl_flush_text_batch :: proc() {
+	w, h := gl_context.hdr_width, gl_context.hdr_height
+	if w <= 0 || h <= 0 do return
+
+	gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+	gl.Viewport(0, 0, w, h)
+	gl.Disable(gl.DEPTH_TEST)
+	gl.Disable(gl.CULL_FACE)
+
+	gl.Enable(gl.BLEND)
+	gl.BlendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+	gl.BlendEquation(gl.FUNC_ADD)
+
+	gl.UseProgram(gl_context.text_program)
+	gl.Uniform2f(gl.GetUniformLocation(gl_context.text_program, "screenSize"), f32(w), f32(h))
+
+	gl.ActiveTexture(gl.TEXTURE0)
+	gl.BindTexture(gl.TEXTURE_2D, ope_context.active_font_texture.(OpenGLTexture).id)
+
+	gl.BindVertexArray(gl_context.text_vao)
+	gl.BindBuffer(gl.ARRAY_BUFFER, gl_context.text_vbo)
+	gl.BufferData(
+		gl.ARRAY_BUFFER,
+		len(ope_context.text_vertices) * size_of(TextVertex),
+		raw_data(ope_context.text_vertices),
+		gl.STREAM_DRAW,
+	)
+
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl_context.text_ebo)
+	gl.BufferData(
+		gl.ELEMENT_ARRAY_BUFFER,
+		len(ope_context.text_indices) * size_of(u32),
+		raw_data(ope_context.text_indices),
+		gl.STREAM_DRAW,
+	)
+
+	gl.DrawElements(gl.TRIANGLES, i32(len(ope_context.text_indices)), gl.UNSIGNED_INT, nil)
+
+	gl.BindVertexArray(0)
+	gl.Disable(gl.BLEND)
+	gl.Enable(gl.DEPTH_TEST)
+	gl.Enable(gl.CULL_FACE)
 }

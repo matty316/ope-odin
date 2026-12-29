@@ -235,3 +235,34 @@ gl_create_depth_cubemap :: proc(size: i32) -> (texture: OpenGLTexture) {
 
 	return texture
 }
+
+gl_create_r8_texture :: proc(w, h: i32, pixels: []u8) -> OpenGLTexture {
+	texture: OpenGLTexture
+	gl.GenTextures(1, &texture.id)
+	gl.BindTexture(gl.TEXTURE_2D, texture.id)
+
+	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, raw_data(pixels))
+	gl.BindTexture(gl.TEXTURE_2D, 0)
+	return texture
+}
+
+gl_create_r8_texture_dsa :: proc(w, h: i32, pixels: []u8) -> OpenGLTexture {
+	texture: OpenGLTexture
+	gl.CreateTextures(gl.TEXTURE_2D, 1, &texture.id)
+
+	gl.PixelStorei(gl.UNPACK_ALIGNMENT, 1)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+	gl.TextureParameteri(texture.id, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+
+	gl.TextureStorage2D(texture.id, 1, gl.R8, w, h)
+	gl.TextureSubImage2D(texture.id, 0, 0, 0, w, h, gl.RED, gl.UNSIGNED_BYTE, raw_data(pixels))
+	return texture
+}

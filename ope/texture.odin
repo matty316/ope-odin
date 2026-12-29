@@ -54,3 +54,19 @@ load_image :: proc(path: cstring, flip: bool) -> (i32, i32, [^]u8) {
 	assert(pixels != nil)
 	return w, h, pixels
 }
+
+create_r8_texture :: proc(w, h: i32, pixels: []u8) -> Texture {
+	switch ope_context.backend {
+	case .OpenGL:
+		return gl_create_r8_texture_dsa(w, h, pixels)
+	case .OpenGL3:
+		return gl_create_r8_texture(w, h, pixels)
+	case .Vulkan:
+		return vk_create_r8_texture(w, h, pixels)
+	case .Metal:
+		when ODIN_OS == .Darwin {
+			return mtl_create_r8_texture(w, h, pixels)
+		}
+	}
+	return {}
+}

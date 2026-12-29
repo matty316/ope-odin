@@ -33,6 +33,10 @@ OpeContext :: struct {
 	point_lights:        [MAX_POINT_LIGHTS]PointLight,
 	gamepad:             ^sdl.Gamepad,
 	look_sensitvity:     f32,
+	active_font_texture: Texture,
+	has_active_font:     bool,
+	text_vertices:       [dynamic]TextVertex,
+	text_indices:        [dynamic]u32,
 }
 
 ope_context: OpeContext
